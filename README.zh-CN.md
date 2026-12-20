@@ -11,91 +11,44 @@ SWB RL 是一个面向 Shadowverse: Worlds Beyond（下文简称 SWB）的确定
 引擎、PettingZoo/Gym 兼容强化学习环境，以及使用收益感知 PFSP 对手采样的
 多随机种子 PPO League 训练平台。
 
-这个公开仓库不是一个只有示例代码的空壳。它包含完整的社区汇总卡牌目录、
-SQLite 数据库、结构化规则、测试、对战 UI、League 元数据和继续训练所需的
-代码。约 3.2 GiB 的 PyTorch checkpoint 因体积原因放在 GitHub Release 中，
-可以用一条命令安装。卡图和音频不随仓库发布。
+本仓库提供规则引擎、数据库、测试及本地对战界面。卡图、音频和训练模型不随本修订版发布。
 
 ## 关于本修订版
 
-本仓库是原 jacklee12312/SWB-RL 项目的修订延续版。原仓库的卡牌规则存在较多
-错误，本修订版已将其改修为符合官方规则的正确行为。Rotation 卡池会尽可能
-保持为最新状态，并持续跟进新卡牌与规则修正。
+本项目基于 [jacklee12312/SWB-RL](https://github.com/jacklee12312/SWB-RL) 的 `193e704` 提交，修订了卡牌效果、结算顺序、胜负判定和 AI 可见信息。以下文档区分了测试示例与暂定裁定，属于非官方实现说明。
+
+**规则变更与问答** · [日本語版](docs/rule-revisions.ja.md) · [English](docs/rule-revisions.md)
 
 ## 快速开始
 
-推荐使用 Python 3.11+ 和 Node.js 22+。在 PowerShell 中执行：
+请在当前 `main` 分支或其 ZIP 解压后的项目根目录运行。原始 v1 标签早于本次文档修订。使用 Windows、PowerShell 和 Python 3.12 即可验证，无需下载模型、研究报告或重新构建数据库。
 
 ```powershell
-git clone https://github.com/Deuce-chan/SWB-RL.Revised-version.git
-cd SWB-RL.Revised-version
-python -m scripts.bootstrap --install --with-ui
+py -3.12 -m venv .venv
+$env:PYTHONUTF8 = "1"
+.\.venv\Scripts\python.exe -m pip install -e ".[rl]"
+.\.venv\Scripts\python.exe -m unittest tests.test_rotation_catalog tests.test_rotation_snapshot tests.test_rotation09 tests.test_rotation10 tests.test_evidence tests.test_spell_necromancy_timing tests.test_simultaneous_lethal tests.test_fusion_privacy tests.test_discard_privacy tests.test_invocation.RealSandalphonInvocationTests
+.\.venv\Scripts\python.exe -m compileall -q swb scripts tests
+.\.venv\Scripts\python.exe -m scripts.rl_mixed_match --seed 20261220 --validate-invariants --output rotation-smoke.log
 ```
 
-如果需要恢复当前公开的 League/PFSP 研究进度，再下载最新续训快照：
-
-```powershell
-python -m scripts.bootstrap --release latest
-```
-
-Release 中不是只能推理的精简权重，而是完整 schema-v2 checkpoint，包含：
-
-- 六条活跃训练谱系的模型参数和优化器状态；
-- 已完成的 agent steps、训练配置和循环状态；
-- Python、NumPy、PyTorch 和 CUDA 随机数状态；
-- 对手池、谱系 manifest、payoff 数据和历史对手；
-- 继续已发布 generation 所需的全部大文件及 SHA-256 校验值。
-
-安装后可以先执行：
-
-```powershell
-# 不下载 Release 大文件时的轻量验证
-python -m scripts.run_ci_tests --without-release
-python -m compileall -q swb scripts tests
-
-# 安装 Release 后执行完整测试
-python -m unittest discover -s tests -v
-
-# 运行 100 局确定性随机自博弈
-python -m scripts.random_self_play --games 100
-
-# 启动本地人类对 PPO 对战 UI
-python -m scripts.run_match_simulator
-```
-
-## Clone 下来以后有什么
-
-| 内容 | Git 仓库 | GitHub Release |
-| --- | --- | --- |
-| Python 规则引擎、RL 环境、训练与评估代码 | 有 | 不需要 |
-| React 本地对战 UI | 有 | 不需要 |
-| `shadowverse_cards.json` 完整卡牌目录 | 有 | 不需要 |
-| `data/cards.sqlite3` 规范化数据库 | 有 | 不需要 |
-| 结构化规则、审计报告、测试与 League 元数据 | 有 | 不需要 |
-| Generation 1 六个活跃 checkpoint | 无 | 有 |
-| 历史对手、初始化模型和续训大文件 | 无 | 有 |
-| 卡图和音频 | 无 | 无，可由用户本地提供 |
-
-因此，其他人 clone 后可以直接阅读、修改和测试规则引擎；执行
-`scripts.bootstrap --release latest` 后，还可以从目前公开的研究进度继续训练，
-无需从零重新跑六个 seed。
+测试通过时显示 `OK`，对战记录保存在 `rotation-smoke.log`。以上命令验证卡池和部分规则回归案例。完整研究测试及 `scripts.report_full_pool_gate` 还需要独立的训练模型、运行清单和本地报告。该命令只汇总已有证据，无法重新运行一万场对战。
 
 ## 当前项目状态
 
-### 卡牌与规则
+本次快照包含 **516 张可组牌卡牌**，包括基础卡、第 5 至 10 弹及第 1 弹特例「ストームブラスト」（10131320）。SQLite 共保存 982 个条目，其中包含轮换范围外的卡牌和 95 个生成卡条目。详见[卡包配置](data/rotation_packs.json)与[例外规则](swb/db/repository.py)。本快照不会自动跟随游戏更新。
 
-- 数据库保存 826 张卡牌：735 张可收集卡和 91 张生成/不可收集卡。
-- 91 张生成卡全部保留，但不会进入初始牌组采样。
-- 牌组校验要求恰好 40 张、职业与中立合法，并排除不可收集卡。
-- 735 张可收集卡均有结构化审计记录；当前随机训练池包含其中 734 张。
-- `10233310`（`帕梅拉的舞蹈`）因一个旧临时属性修改的官方裁定尚未确认，
-  暂不进入随机训练牌组，但仍可用于显式审计和历史回放。
-- 结构化规则保存在 `data/rules/`，未知或不完整语义会明确暴露，
-  不会静默伪装成已实现。
+[发布页](https://github.com/Deuce-chan/SWB-RL.Revised-version/releases/tag/Deicide-in-Nacreheim-v1.0.0-rotation)提供 [rotation-516-sampling-10000.json.gz](https://github.com/Deuce-chan/SWB-RL.Revised-version/releases/download/Deicide-in-Nacreheim-v1.0.0-rotation/rotation-516-sampling-10000.json.gz)。这份 516 张卡的历史记录包含 10,000 场对战（随机合法行动 9,804 场、策略模型 196 场）、98 次回放核验及 910,018 次行动掩码检查。模型路径仅保留文件名。此后规则又有修改，不能将历史结果视为当前提交的测试结果。`upstream-735-` 文件为上游旧版记录，包含一次失败的测试。
 
-数据库完整不等于所有卡牌语义都已证明正确。完整的能力、条款、区域资源、
-战斗、终局、随机性和规则覆盖审计可在 [英文 README](README.md) 及
-`data/reports/`、`data/audits/` 中查看。
+压缩文件 SHA-256 为 `78984c835bf61efd16dc43c91ab508460aaab8ed27989a8f18b9531dc95e4189`。
+
+## 上游历史资料
+
+以下内容保留原项目的中文说明。旧卡池、模型、验证数量和续训方式适用于当时的研究环境。验证本修订版时请使用上方的快速开始步骤。
+
+<details>
+<summary>原版训练平台、对战界面和研究记录</summary>
+
 
 ### RL 接口
 
@@ -286,7 +239,7 @@ python -m scripts.build_database
 
 ## 开发与验证
 
-完整 Python 测试和编译检查：
+完整测试依赖额外的本地研究文件。当前版本请参见上方的快速开始。
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -302,6 +255,8 @@ python -m scripts.rl_mixed_match --output data/rl_mixed_match.log
 
 对共享引擎进行大范围修改时，应把随机自博弈提高到 1,000 局。不要声称未实际
 执行的命令已经通过。
+
+</details>
 
 ## 已知局限
 

@@ -1,5 +1,7 @@
 # 卡牌 Bug 排查与训练速度优化 Checklist
 
+> 本文记录上游历史验证结果。当前 516 张卡的验证方法见 [README](../README.zh-CN.md)。
+
 最后更新：2026-07-31
 
 ## 目标与执行顺序
@@ -707,8 +709,7 @@ Invocation/瞬念召唤及其他替代出牌方式。
   128 个有序卡组/策略分层；1,024 次相同 seed 重放全部一致；95,230 次
   mask 检查，placeholder、mask 分歧、非法动作、异常和截断均为 0。
 - `data/reports/card_bug_audit/full_pool_sampling_10000.json`（大型 JSON，
-  现以 GitHub Release 附件形式分发，不入库；可用
-  `python -m scripts.report_full_pool_gate` 重新生成）：
+  GitHub Release 中以 `upstream-735-` 为前缀。`python -m scripts.report_full_pool_gate` 只汇总已有记录）：
   10,000/10,000 局终局，9,804 局 random legal、196 局冻结 checkpoint
   policy，98 个职业/策略分层；735/735 可收集卡进入卡组、实际遇见 824 张卡，
   98 次分层重放全部一致；909,158 次 mask 检查，placeholder、mask 分歧、

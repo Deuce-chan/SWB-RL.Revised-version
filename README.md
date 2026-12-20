@@ -16,85 +16,44 @@ distributed.
 
 ## Note on this revision
 
-This repository is a revised continuation of the original jacklee12312/SWB-RL
-project. The original repository's card rules contained many errors; this
-revision corrects them to the proper, official game behavior. The rotation card
-pool is kept as close to the latest game state as possible, and new sets and
-rule fixes are applied continuously.
+This is an unofficial continuation of [jacklee12312/SWB-RL](https://github.com/jacklee12312/SWB-RL) based on commit `193e704`. We revised card effects, turn timing, victory checks and the information available to the AI. The notes distinguish tested examples from provisional rulings. They do not certify official game behavior.
 
-## Quick start
-
-Python 3.11+ and Node.js 22+ are recommended. From a fresh clone:
-
-```powershell
-git clone https://github.com/Deuce-chan/SWB-RL.Revised-version.git
-cd SWB-RL.Revised-version
-python -m scripts.bootstrap --install --with-ui
-```
-
-To download the latest complete League/PFSP continuation snapshot as well:
-
-```powershell
-python -m scripts.bootstrap --release latest
-```
-
-The release snapshot is separate because it contains roughly 3.2 GiB of
-PyTorch checkpoints. It includes optimizer state, agent-step counters, RNG
-state, lineage manifests, payoff data, and every opponent required to continue
-the published generation.
-
-Useful commands after setup:
-
-```powershell
-# Verify a lightweight clone without downloading research assets
-python -m scripts.run_ci_tests --without-release
-python -m compileall -q swb scripts tests
-
-# After `python -m scripts.bootstrap --release latest`, run all tests
-python -m unittest discover -s tests -v
-
-# Run deterministic random self-play
-python -m scripts.random_self_play --games 100
-
-# Start the local human-vs-PPO simulator after installing a release
-python -m scripts.run_match_simulator
-```
-
-See [docs/CURRENT_RESEARCH_STATE.md](docs/CURRENT_RESEARCH_STATE.md) for the
-published generation, seed population, experiment contract, known limitations,
-and exact continuation instructions.
-
-This repository turns `shadowverse_cards.json` into a normalized SQLite card
-database and provides a small two-player environment suitable for early
-reinforcement-learning experiments.
+**Rule changes and Q&A** · [日本語版](docs/rule-revisions.ja.md) · [English](docs/rule-revisions.md)
 
 ## Current Scope
 
-The database currently preserves 826 cards from `shadowverse_cards.json`,
-including 735 collectible cards and 91 non-collectible/generated cards from set
-`90000`. The normalized SQLite database stores localized names, skill metadata,
-printed skill text, flavor text, alternate modes, card references, texture
-references, extra asset metadata, source import records, and the original JSON
-record. Rule support is tracked separately so database completeness is not
-confused with engine completeness.
+This snapshot has **516 eligible cards** across Basic and sets 5–10, including the set 1 exception Storm Blast (10131320). The SQLite catalog stores 982 entries, including out-of-rotation cards and 95 generated entries. The [pack configuration](data/rotation_packs.json) and [eligibility rule](swb/db/repository.py) define the snapshot. It does not track live balance changes automatically.
 
-Cards from set `90000` are marked non-collectible. They remain resolvable by
-generated-card effects, but are excluded from training/deck-building pools and
-rejected if passed directly in an initial deck. Deck validation requires
-exactly 40 collectible cards from the selected class and/or neutral. The
-auditable [token report](data/reports/token_audit.md) distinguishes database
-references from executable producer paths and behavior completeness for all 91
-cards: 91 complete entries, 0 partial entries, and no database-only entry gap.
+## Quick start
 
-All 735 collectible cards remain structurally audited and resolvable. New
-randomly sampled training decks currently admit 734 of them:
-[`training_catalog_exclusions.json`](data/audits/training_catalog_exclusions.json)
-keeps `10233310` (`帕梅拉的舞蹈`) out of initial sampled decks while
-`SWB-RULING-SET-STATS-TEMP-001` remains officially unconfirmed. The card stays
-available to explicit audits and historical replay. The exclusion can be
-removed only after a direct official ruling or versioned client reproduction
-settles how an older temporary stat modifier expires after a later exact stat
-assignment.
+Use the repository root of the current `main` checkout or its extracted ZIP. The original v1 tag predates these instructions. The bundled database is ready to use. On Windows with Python 3.12, run the following commands in PowerShell.
+
+```powershell
+py -3.12 -m venv .venv
+$env:PYTHONUTF8 = "1"
+.\.venv\Scripts\python.exe -m pip install -e ".[rl]"
+.\.venv\Scripts\python.exe -m unittest tests.test_rotation_catalog tests.test_rotation_snapshot tests.test_rotation09 tests.test_rotation10 tests.test_evidence tests.test_spell_necromancy_timing tests.test_simultaneous_lethal tests.test_fusion_privacy tests.test_discard_privacy tests.test_invocation.RealSandalphonInvocationTests
+.\.venv\Scripts\python.exe -m compileall -q swb scripts tests
+.\.venv\Scripts\python.exe -m scripts.rl_mixed_match --seed 20261220 --validate-invariants --output rotation-smoke.log
+```
+
+A successful run reports `OK` and writes a completed match to `rotation-smoke.log`. The checks cover pool membership and selected regressions. No training checkpoint, Git history, Node.js or report download is required. On other systems replace the Windows interpreter path with the virtual environment's Python.
+
+## Rotation evaluation
+
+The [release](https://github.com/Deuce-chan/SWB-RL.Revised-version/releases/tag/Deicide-in-Nacreheim-v1.0.0-rotation) includes [rotation-516-sampling-10000.json.gz](https://github.com/Deuce-chan/SWB-RL.Revised-version/releases/download/Deicide-in-Nacreheim-v1.0.0-rotation/rotation-516-sampling-10000.json.gz), a compressed historical sample of the 516-card pool. It recorded **10,000 completed games** (9,804 random-legal and 196 policy games), 98 replay checks and 910,018 action-mask checks. A local checkpoint path was reduced to its filename. The sample predates later rule fixes and does not establish results for the current commit. Assets prefixed `upstream-735-` belong to the original project, including a failed run.
+
+SHA-256 of the compressed file: `78984c835bf61efd16dc43c91ab508460aaab8ed27989a8f18b9531dc95e4189`
+
+The full research suite and `scripts.report_full_pool_gate` require separate run manifests, frozen checkpoints and local reports. The gate aggregates evidence and cannot recreate the matches by itself. This release does not supply those research inputs. Use the quick start above to verify a clean checkout.
+
+## Upstream reference archive
+
+The following historical notes describe the upstream simulator, previous releases and research baselines. Their 735-card counts, checkpoints, test totals and continuation commands belong to those older runs. Use the snapshot and verification instructions above for this revision.
+
+<details>
+<summary>Original engine, simulator, evaluation and research notes</summary>
+
 
 ## Local Match Simulator
 
@@ -303,10 +262,7 @@ deterministic replays. The stratified full-pool gate passes 10,000 games
 (9,804 random-legal, 196 policy), places all 735 exact
 collectible cards in sampled decks, encounters 824 cards, and completes
 909,158 action-mask checks. Both reports have zero placeholders, mask
-mismatches, illegal actions, exceptions, or truncations. The two large
-10,000-game JSON gate reports are distributed as GitHub Release assets
-instead of being checked in; regenerate them with
-`python -m scripts.report_full_pool_gate`. The separate
+mismatches, illegal actions, exceptions, or truncations. The historical 735-card reports are archived as `upstream-735-*` release assets. The gate command only aggregates existing evidence. The separate
 [long-game/Myuu report](data/reports/card_bug_audit/long_truncation_myuu_distribution.md)
 retains reproducible manifests for 95 long games and 240 Myuu matchups; neither
 accepted source gate has a truncation.
@@ -1968,6 +1924,8 @@ extra asset metadata tables. The complete source record is also retained in
 
 ## Run tests
 
+For this revision see [Quick start](#quick-start). The historical suite requires additional local data.
+
 ```powershell
 python -m unittest discover -s tests -v
 python -m compileall -q swb scripts tests
@@ -2084,3 +2042,5 @@ vertical slices. The dedicated
 [RL architecture audit](docs/rl_architecture_audit.md) records the training-stack
 risks and the gate that should be completed before large-scale self-play.
 Keep both files current when implementation status changes.
+
+</details>
