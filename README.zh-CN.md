@@ -16,13 +16,19 @@ SQLite 数据库、结构化规则、测试、对战 UI、League 元数据和继
 代码。约 3.2 GiB 的 PyTorch checkpoint 因体积原因放在 GitHub Release 中，
 可以用一条命令安装。卡图和音频不随仓库发布。
 
+## 关于本修订版
+
+本仓库是原 jacklee12312/SWB-RL 项目的修订延续版。原仓库的卡牌规则存在较多
+错误，本修订版已将其改修为符合官方规则的正确行为。Rotation 卡池会尽可能
+保持为最新状态，并持续跟进新卡牌与规则修正。
+
 ## 快速开始
 
 推荐使用 Python 3.11+ 和 Node.js 22+。在 PowerShell 中执行：
 
 ```powershell
-git clone https://github.com/jacklee12312/SWB-RL.git
-cd SWB-RL
+git clone https://github.com/Deuce-chan/SWB-RL.Revised-version.git
+cd SWB-RL.Revised-version
 python -m scripts.bootstrap --install --with-ui
 ```
 

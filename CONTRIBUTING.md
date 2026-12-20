@@ -6,8 +6,8 @@ priority over broad but unverified card coverage.
 ## Development setup
 
 ```powershell
-git clone https://github.com/jacklee12312/SWB-RL.git
-cd SWB-RL
+git clone https://github.com/Deuce-chan/SWB-RL.Revised-version.git
+cd SWB-RL.Revised-version
 python -m scripts.bootstrap --install --with-ui
 ```
 

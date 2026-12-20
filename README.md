@@ -14,13 +14,21 @@ repository includes the complete community-aggregated card catalog and SQLite
 database needed by the checked-in rules and tests. Card artwork is not
 distributed.
 
+## Note on this revision
+
+This repository is a revised continuation of the original jacklee12312/SWB-RL
+project. The original repository's card rules contained many errors; this
+revision corrects them to the proper, official game behavior. The rotation card
+pool is kept as close to the latest game state as possible, and new sets and
+rule fixes are applied continuously.
+
 ## Quick start
 
 Python 3.11+ and Node.js 22+ are recommended. From a fresh clone:
 
 ```powershell
-git clone https://github.com/jacklee12312/SWB-RL.git
-cd SWB-RL
+git clone https://github.com/Deuce-chan/SWB-RL.Revised-version.git
+cd SWB-RL.Revised-version
 python -m scripts.bootstrap --install --with-ui
 ```
 
