@@ -299,12 +299,14 @@ no unexplained clause or missing test file.
 The rebuilt eight-deck
 [matrix](data/reports/card_bug_audit/training_matrix_1000.json) passes 1,024
 games (960 random-legal, 64 frozen-checkpoint policy) and all 1,024
-deterministic replays. The stratified
-[full-pool gate](data/reports/card_bug_audit/full_pool_sampling_10000.json)
-passes 10,000 games (9,804 random-legal, 196 policy), places all 735 exact
+deterministic replays. The stratified full-pool gate passes 10,000 games
+(9,804 random-legal, 196 policy), places all 735 exact
 collectible cards in sampled decks, encounters 824 cards, and completes
 909,158 action-mask checks. Both reports have zero placeholders, mask
-mismatches, illegal actions, exceptions, or truncations. The separate
+mismatches, illegal actions, exceptions, or truncations. The two large
+10,000-game JSON gate reports are distributed as GitHub Release assets
+instead of being checked in; regenerate them with
+`python -m scripts.report_full_pool_gate`. The separate
 [long-game/Myuu report](data/reports/card_bug_audit/long_truncation_myuu_distribution.md)
 retains reproducible manifests for 95 long games and 240 Myuu matchups; neither
 accepted source gate has a truncation.

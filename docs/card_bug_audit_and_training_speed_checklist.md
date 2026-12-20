@@ -706,12 +706,15 @@ Invocation/瞬念召唤及其他替代出牌方式。
   1,024/1,024 局终局，960 局 random legal、64 局冻结 checkpoint policy，
   128 个有序卡组/策略分层；1,024 次相同 seed 重放全部一致；95,230 次
   mask 检查，placeholder、mask 分歧、非法动作、异常和截断均为 0。
-- `data/reports/card_bug_audit/full_pool_sampling_10000.json`：
+- `data/reports/card_bug_audit/full_pool_sampling_10000.json`（大型 JSON，
+  现以 GitHub Release 附件形式分发，不入库；可用
+  `python -m scripts.report_full_pool_gate` 重新生成）：
   10,000/10,000 局终局，9,804 局 random legal、196 局冻结 checkpoint
   policy，98 个职业/策略分层；735/735 可收集卡进入卡组、实际遇见 824 张卡，
   98 次分层重放全部一致；909,158 次 mask 检查，placeholder、mask 分歧、
   非法动作、异常和截断均为 0，acceptance `pass`。
 - `data/reports/card_bug_audit/full_pool_sampling_10000_failed_20260730.json`
+  （大型 JSON，现以 GitHub Release 附件形式分发，不入库）
   保留首次长跑失败数据；`SWB-CARD-0005`/`0006` 记录结构化规则已实现却误报
   placeholder 的 P1 诊断缺陷，`SWB-CARD-0007` 记录谢幕曲致死后父效果过早
   请求选择、留下 0 生命单位的 P0 解析缺陷。最终 1,000 局共享引擎门禁又在
