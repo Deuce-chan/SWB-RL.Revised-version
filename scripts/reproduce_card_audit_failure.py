@@ -231,10 +231,13 @@ def replay_saved_failure(
     *,
     source_report: Path,
     database: Path,
+    snapshot_dir: Path | None = None,
     capture_after_action_count: int | None = None,
 ) -> dict[str, object]:
     """Replay the exact deck order, seed, and action prefix from a failure."""
 
+    rule_directory = (snapshot_dir / "rules" if snapshot_dir is not None
+                      else ShadowverseEnv.DEFAULT_RULE_DIRECTORY)
     source_bytes = source_report.read_bytes()
     source = json.loads(source_bytes.decode("utf-8"))
     failure = source.get("failure")
@@ -248,7 +251,13 @@ def replay_saved_failure(
         )
 
     repository = CardRepository(database)
-    catalog = TrainableCardCatalog.from_repository(repository)
+    if snapshot_dir is None:
+        catalog = TrainableCardCatalog.from_repository(repository)
+    else:
+        catalog = TrainableCardCatalog.from_repository(
+            repository, coverage_report=snapshot_dir / "reports/rule_coverage.json",
+            exclusion_policy=snapshot_dir / "audits/training_catalog_exclusions.json",
+        )
 
     def resolve_deck(field: str) -> list[object]:
         deck = []
@@ -267,7 +276,7 @@ def replay_saved_failure(
         class_a=int(failure["class_a"]),
         class_b=int(failure["class_b"]),
         seed=int(failure["game_seed"]),
-        rulebook=RuleBook.from_directory(ShadowverseEnv.DEFAULT_RULE_DIRECTORY),
+        rulebook=RuleBook.from_directory(rule_directory),
         card_resolver=catalog.resolve,
         validate_invariants=True,
         match_setup=str(source.get("match_setup", MATCH_SETUP_OFFICIAL)),

@@ -257,9 +257,9 @@
       ],
       "play_modes": [
         {
-          "id": "enhance_9",
+          "id": "enhance_8",
           "type": "enhance",
-          "cost": 9,
+          "cost": 8,
           "replace_base_operations": true,
           "operations": [
             {"kind": "super_evolve_unit", "target": "self"},

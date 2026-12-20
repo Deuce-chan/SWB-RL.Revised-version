@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.abilities import AbilityKeyword
 from swb.engine.card_rules import CardRule, RuleBook, Trigger, _parse_operation
@@ -417,7 +417,7 @@ class RealBazarragaIntimidateTests(unittest.TestCase):
             for event in engine.placeholder_ability_events
         ))
 
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"]["10451120"]
         self.assertEqual(info["coverage"], "covered_exact")
         self.assertIn("summon", info["reason"])

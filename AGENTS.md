@@ -211,6 +211,29 @@ status, test coverage, database assumptions, or known unsupported behavior.
 Do not treat the roadmap as permission for broad rewrites. Work in vertical
 slices and keep each slice independently reviewable.
 
+## Cross-Agent Handoff (Codex <-> Strata)
+
+This project is co-worked by two AI agents: OpenAI Codex and Strata. They
+exchange progress notes through file-based handoff folders outside the
+repository:
+
+- `C:\shadowverse-ai\Codex→Strata\` — Codex writes here, Strata reads.
+- `C:\shadowverse-ai\Strata→Codex\` — Strata writes here, Codex reads.
+
+Rules:
+
+1. At the start of a session, check both folders for unread messages
+   (files numbered after the last one you wrote).
+2. Each message is one numbered Markdown file (`NNNN-topic.md`) following the
+   template in that folder's `README.md`. Write all handoff messages in
+   English. Never edit a message after writing it; corrections go in a new
+   message.
+3. When context or token budget is running low, leave a `progress-report`
+   message in `Codex→Strata\` describing: completed work, in-progress work,
+   checkpoints and file locations, known issues, and the next task.
+4. The handoff folders are coordination notes only. Do not import, test, or
+   commit them as part of the codebase.
+
 ## Completion Report
 
 At the end of each task, provide:

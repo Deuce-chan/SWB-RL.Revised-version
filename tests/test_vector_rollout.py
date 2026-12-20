@@ -11,7 +11,6 @@ import torch
 from swb.db.repository import CardRepository
 from swb.engine.environment import ShadowverseEnv
 from swb.rl.fixed_decks import (
-    OFFICIAL_QR_EVOLVE_HAVEN,
     get_fixed_training_deck,
 )
 from swb.rl.runtime import WorkerAssetsSnapshot
@@ -27,8 +26,8 @@ from swb.rl.vector_rollout import (
 
 DATABASE = Path("data/cards.sqlite3")
 SPECIALIST_OPPONENT_DECKS = (
-    "international_qr_forest_20260728",
-    "international_qr_sword_20260728",
+    "rotation_1218_class_1",
+    "rotation_1218_class_2",
 )
 
 
@@ -135,7 +134,7 @@ class VectorRolloutTests(unittest.TestCase):
         )
 
     def test_fixed_training_deck_reaches_spawn_worker_unchanged(self) -> None:
-        recipe = get_fixed_training_deck(OFFICIAL_QR_EVOLVE_HAVEN)
+        recipe = get_fixed_training_deck("rotation_1218_class_6")
         trajectory = self.collect(
             self.config(
                 class_a=recipe.class_id,
@@ -150,10 +149,10 @@ class VectorRolloutTests(unittest.TestCase):
 
     def test_fixed_training_deck_rejects_wrong_class(self) -> None:
         with self.assertRaisesRegex(ValueError, "requires class 6"):
-            self.config(training_deck=OFFICIAL_QR_EVOLVE_HAVEN)
+            self.config(training_deck="rotation_1218_class_6")
 
     def test_specialist_deck_cycle_reaches_spawn_workers(self) -> None:
-        learner = get_fixed_training_deck(OFFICIAL_QR_EVOLVE_HAVEN)
+        learner = get_fixed_training_deck("rotation_1218_class_6")
         opponents = tuple(
             get_fixed_training_deck(name)
             for name in SPECIALIST_OPPONENT_DECKS

@@ -220,15 +220,18 @@
         {
           "kind": "select_targets",
           "target": "own_hand",
-          "target_key": "babelon_discard",
-          "requires_target": true
+          "target_key": "babelon_discard"
         },
         {
           "kind": "discard",
           "target": "previous_target",
           "target_key": "babelon_discard"
         },
-        {"kind": "increase_countdown", "target": "self", "amount": 1}
+        {
+          "kind": "increase_countdown",
+          "target": "self",
+          "amount": 1
+        }
       ]
     }
   ]

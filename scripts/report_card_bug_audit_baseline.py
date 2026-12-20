@@ -365,6 +365,18 @@ def _card_record(card: CardDefinition) -> dict[str, object]:
     }
 
 
+def _eligible_decks(catalog: TrainableCardCatalog):
+    eligible = set(catalog.exact_collectible_ids)
+    manifests = [
+        deck.manifest()
+        for name in fixed_training_deck_names()
+        if eligible.issuperset((deck := get_fixed_training_deck(name)).card_ids)
+    ]
+    if not manifests:
+        raise ValueError("No fixed deck belongs to the selected training pool")
+    return manifests
+
+
 def build_training_deck_closure(
     *,
     root: Path,
@@ -387,14 +399,8 @@ def build_training_deck_closure(
         if isinstance(entry, dict) and "card_id" in entry
     }
 
-    deck_manifests = [
-        get_fixed_training_deck(name).manifest()
-        for name in fixed_training_deck_names()
-    ]
-    if len(deck_manifests) != 8:
-        raise ValueError(
-            f"expected eight fixed training decks, got {len(deck_manifests)}"
-        )
+    catalog = TrainableCardCatalog.from_repository(repository, coverage_report=coverage_report)
+    deck_manifests = _eligible_decks(catalog)
     deck_membership: dict[int, list[dict[str, object]]] = defaultdict(list)
     for manifest in deck_manifests:
         counts = Counter(int(card_id) for card_id in manifest["card_ids"])
@@ -516,16 +522,10 @@ def build_training_deck_closure(
 
 
 def _database_counts(database: Path) -> dict[str, int]:
-    with closing(sqlite3.connect(database)) as connection:
-        total, collectible, non_collectible = connection.execute(
-            """
-            SELECT COUNT(*),
-                   SUM(CASE WHEN cs.is_collectible = 1 THEN 1 ELSE 0 END),
-                   SUM(CASE WHEN cs.is_collectible = 0 THEN 1 ELSE 0 END)
-            FROM cards c
-            JOIN card_sets cs ON cs.id = c.card_set_id
-            """
-        ).fetchone()
+    cards = CardRepository(database).all_cards()
+    total = len(cards)
+    collectible = sum(c.is_collectible for c in cards)
+    non_collectible = total - collectible
     return {
         "total": int(total),
         "collectible": int(collectible),
@@ -550,12 +550,8 @@ def build_baseline(
     catalog = TrainableCardCatalog.from_repository(
         repository,
         coverage_report=coverage_report,
-        exclusion_policy=None,
     )
-    deck_manifests = [
-        get_fixed_training_deck(name).manifest()
-        for name in fixed_training_deck_names()
-    ]
+    deck_manifests = _eligible_decks(catalog)
     return {
         "schema_version": SCHEMA_VERSION,
         "report_kind": "swb_card_bug_audit_baseline",

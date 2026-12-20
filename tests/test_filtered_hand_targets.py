@@ -11,7 +11,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition
 from swb.engine.card_rules import CardRule, RuleBook, Trigger
 from swb.engine.commands import Choose, PlayCard
@@ -224,7 +224,7 @@ class DatabaseClauseAuditTests(unittest.TestCase):
             )
 
     def test_card_has_exact_mapped_clause_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"][str(REAL_CARD_ID)]
         self.assertEqual(info["coverage"], "covered_exact")
         self.assertEqual(info["clause_audit"]["status"], "mapped_exact")

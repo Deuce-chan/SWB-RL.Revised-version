@@ -5,19 +5,11 @@ import random
 from pathlib import Path
 
 from swb.db.repository import CardRepository
-from swb.engine import DECK_SIZE, MATCH_SETUP_OFFICIAL, ShadowverseEnv
+from swb.engine import MATCH_SETUP_OFFICIAL, ShadowverseEnv
 from swb.engine.card_rules import RuleBook
 from swb.rl.catalog import TrainableCardCatalog
 
 
-CARD_IDS = (
-    10001130,
-    10061120,
-    10461110,
-    10662110,
-    10161210,
-    10563210,
-)
 PLAYER_CLASS_ID = 6
 
 
@@ -85,9 +77,9 @@ def main() -> None:
     repository = CardRepository(args.database)
     catalog = TrainableCardCatalog.from_repository(repository)
     rulebook = RuleBook.from_directory(ShadowverseEnv.DEFAULT_RULE_DIRECTORY)
-    cards = [repository.get(card_id) for card_id in CARD_IDS]
-    deck_a = [cards[index % len(cards)] for index in range(DECK_SIZE)]
-    deck_b = [cards[-1 - (index % len(cards))] for index in range(DECK_SIZE)]
+    deck_rng = random.Random(args.seed)
+    deck_a = catalog.sample_deck(PLAYER_CLASS_ID, deck_rng)
+    deck_b = catalog.sample_deck(PLAYER_CLASS_ID, deck_rng)
     env = ShadowverseEnv(
         deck_a,
         deck_b,

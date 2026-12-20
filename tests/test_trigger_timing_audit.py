@@ -257,11 +257,11 @@ class TriggerTimingAuditTests(unittest.TestCase):
 
     def test_saved_reports_match_deterministic_generation(self):
         self.assertEqual(
-            (ROOT / DEFAULT_OUTPUT).read_text(encoding="utf-8"),
+            (ROOT / "data/reports/rotation_1218" / DEFAULT_OUTPUT.name).read_text(encoding="utf-8"),
             render_json(self.report),
         )
         self.assertEqual(
-            (ROOT / DEFAULT_MARKDOWN).read_text(encoding="utf-8"),
+            (ROOT / "data/reports/rotation_1218" / DEFAULT_MARKDOWN.name).read_text(encoding="utf-8"),
             render_markdown(self.report),
         )
         repeated = build_report()

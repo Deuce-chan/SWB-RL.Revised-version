@@ -15,7 +15,11 @@ from swb.engine.abilities import (
     PlaceholderAbilityEvent,
     RUNTIME_UNIT_KEYWORDS,
 )
-from swb.engine.card_rules import RuleBook, Trigger
+from swb.engine.card_rules import (
+    ActivationDefinition,
+    RuleBook,
+    Trigger,
+)
 from swb.engine.commands import (
     ActivateAmulet,
     Attack,
@@ -229,6 +233,7 @@ _OUTPUT_BINDING_EFFECTS = frozenset({
     EffectKind.DRAW_FILTERED,
     EffectKind.REANIMATE,
     EffectKind.ADD_CARD,
+    EffectKind.COPY_RANDOM_ENEMY_DECK_TO_HAND,
 })
 
 
@@ -643,9 +648,16 @@ class GameEngine:
                 and self.rulebook.invocation_for(card.card_id) is not None
             )
         if ability is AbilityKeyword.ACTIVATE:
-            return (
-                card.card_type == "护符"
-                and self.rulebook.activation_for(card.card_id) is not None
+            return self.rulebook.checks_amulet_activation(card.card_id) or (
+                self.rulebook.activation_for(card.card_id) is not None
+                and (
+                    card.card_type == "护符"
+                    or any(
+                        mode.mode_type == "crystallize"
+                        and mode.resulting_card_type == "护符"
+                        for mode in modes
+                    )
+                )
             ) or any(
                 definition.event is EventType.AMULET_ACTIVATED
                 for definition in self.rulebook.listeners_for(card.card_id)
@@ -1160,6 +1172,7 @@ class GameEngine:
         self._deferred_death_batches = []
         self._suspended_action = None
         self._suspended_action_state = None
+        self._pending_amulet_activation = None
         self._suspended_event_state = None
         self._active_super_evolution_attack = None
         self._spellboost_pending = None
@@ -1397,6 +1410,10 @@ class GameEngine:
                     f"{before} → {instance.value}",
                 )
 
+    def _dispatch_faith_abilities(
+        self, player_index: int, trigger: FaithTrigger, event: GameEvent,
+    ) -> None:
+        player = self.players[player_index]
         accepted: list[tuple[FaithInstance, FaithGrantedAbility, CardDefinition]] = []
         for instance in sorted(
             player.faiths,
@@ -1728,6 +1745,8 @@ class GameEngine:
         player.mana -= 1
         player.extra_pp_available = True
         player.extra_pp_pending = False
+        # Turn-end listeners may end the match before the next turn starts.
+        player.extra_pp_active_turn = None
         self._emit(
             GameEvent(
                 EventType.EXTRA_PP_REFUNDED,
@@ -1838,20 +1857,7 @@ class GameEngine:
             for operation in operations
         ):
             return False
-        all_consume_targets = all(
-            self._operation_consumes_target(operation)
-            for operation in operations
-        )
-        if all_consume_targets and all(
-            not self._has_candidates_for(
-                operation,
-                player_index,
-                source_entity_id=amulet.entity_id,
-                source_fusion_count=len(amulet.fused_material_ids),
-            )
-            for operation in operations
-        ):
-            return False
+        # An Act can resolve without a selected target unless explicitly gated.
         return True
 
     def _activate_amulet(self, command: ActivateAmulet) -> None:
@@ -1877,35 +1883,210 @@ class GameEngine:
             amulet.definition.card_id,
             Trigger.ACTIVATE,
         )
-        self._commit_extra_pp_for_cost(
-            self.current_player,
-            definition.cost,
+        selection_operation = next(
+            (
+                operation
+                for operation in operations
+                if operation.kind
+                not in (
+                    EffectKind.CONDITIONAL,
+                    EffectKind.CHOOSE_ONE,
+                    EffectKind.OPTIONAL,
+                    EffectKind.TARGET_EXISTS,
+                )
+                and self._requires_choice(operation)
+            ),
+            None,
         )
-        player.mana -= definition.cost
-        amulet.activated_turn = self.turn
-        self._log(
-            self.current_player,
-            f"策动 {amulet.definition.name}（{definition.cost}费）",
-        )
-        self._emit(
-            GameEvent(
-                EventType.AMULET_ACTIVATED,
-                self.current_player,
-                source_id=amulet.entity_id,
-                metadata={
-                    "source": amulet,
-                    "card_id": amulet.definition.card_id,
-                    "cost": definition.cost,
-                },
+        if selection_operation is None:
+            # Untargeted 策动: fire immediately. This preserves the existing
+            # no-target behaviour: cost, used flag and AMULET_ACTIVATED are
+            # committed before the effects resolve.
+            self._commit_amulet_activation(amulet, definition)
+            self._start_effects(
+                amulet.definition,
+                amulet.entity_id,
+                operations,
+                controller=self.current_player,
+                label="策动",
             )
-        )
-        self._start_effects(
+            return
+        # Targeted 策动: open target selection before the Act fires. Neither
+        # the cost, the used flag, nor AMULET_ACTIVATED is committed here, and
+        # no operation resolves yet (so a preceding "destroy self" cannot fire
+        # prematurely). They are committed only after the target is confirmed,
+        # per the user ruling recorded in handoff 0010.
+        frame = self._queue_effects(
             amulet.definition,
             amulet.entity_id,
             operations,
             controller=self.current_player,
             label="策动",
         )
+        options = self._target_choice_options(selection_operation, frame)
+        if not options:
+            # No legal target: skip selection and resolve the Act as-is.
+            self._commit_amulet_activation(
+                amulet, definition, hold_frame=frame
+            )
+            self._continue_effects()
+            return
+        if is_graveyard_target(selection_operation.target):
+            choice_kind = ChoiceKind.GRAVEYARD
+        elif selection_operation.target in (TargetKind.OWN_HAND,):
+            choice_kind = ChoiceKind.HAND
+        else:
+            choice_kind = ChoiceKind.BOARD
+        request_id = self._allocate_choice_request_id()
+        self._pending_amulet_activation = {
+            "amulet": amulet,
+            "definition": definition,
+            "frame": frame,
+            "controller": self.current_player,
+            "selection_operation": selection_operation,
+        }
+        self.state.pending_choice = ChoiceRequest(
+            player_index=self.current_player,
+            prompt=f"为 {amulet.definition.name} 选择目标",
+            options=tuple(options),
+            continuation_id=f"amulet_activation:{request_id}",
+            choice_kind=choice_kind,
+            request_id=request_id,
+            target_count=1,
+            allow_duplicate_targets=False,
+        )
+        self.state.phase = Phase.AWAITING_CHOICE
+        self._log(
+            self.current_player,
+            f"{amulet.definition.name} 等待选择 1 个目标："
+            + "、".join(option.label for option in options),
+        )
+
+    def _commit_amulet_activation(
+        self,
+        amulet: Amulet,
+        definition: ActivationDefinition,
+        *,
+        hold_frame: EffectFrame | None = None,
+    ) -> None:
+        """Pay the Act cost, mark it used and announce AMULET_ACTIVATED.
+
+        For targeted Acts this runs only after the target has been confirmed;
+        for untargeted Acts it runs before the effects resolve. When
+        ``hold_frame`` is given (targeted Acts), the AMULET_ACTIVATED event is
+        held on the activation frame and emitted only when that frame has
+        completed, so Act reactions resolve after the Act's own effects and
+        self-destruction (user ruling recorded in handoff 0010).
+        """
+
+        player = self.players[self.current_player]
+        self._commit_extra_pp_for_cost(
+            self.current_player,
+            definition.cost,
+        )
+        player.mana -= definition.cost
+        player.amulet_acted_this_turn = True
+        if amulet.evidence_count:
+            player.evidence_acted_this_turn = True
+        amulet.activated_turn = self.turn
+        self._log(
+            self.current_player,
+            f"策动 {amulet.definition.name}（{definition.cost}费）",
+        )
+        event = GameEvent(
+            EventType.AMULET_ACTIVATED,
+            self.current_player,
+            source_id=amulet.entity_id,
+            metadata={
+                "source": amulet,
+                "card_id": amulet.definition.card_id,
+                "cost": definition.cost,
+            },
+        )
+        if hold_frame is None:
+            self._emit(event)
+        else:
+            hold_frame.held_activation_events.append(event)
+
+    def _resolve_amulet_activation_choice(
+        self,
+        command: Choose,
+        request: ChoiceRequest,
+    ) -> None:
+        pending = self._pending_amulet_activation
+        self._pending_amulet_activation = None
+        self.state.pending_choice = None
+        self.state.phase = Phase.MAIN
+        if pending is None:
+            raise IllegalCommand(
+                "Amulet activation choice has no pending activation"
+            )
+        option = next(
+            option
+            for option in request.options
+            if option.option_id == command.option_id
+        )
+        selected_target_id = self._choice_option_target_id(option)
+        frame = pending["frame"]
+        selection_operation = pending["selection_operation"]
+        target_gone_illegal = (
+            selected_target_id is not None
+            and not self._target_id_still_legal(
+                selection_operation,
+                frame,
+                selected_target_id,
+            )
+        )
+        self._log(
+            command.player_index,
+            f"选择目标：{option.label}",
+        )
+        # The target identity is now locked. Fire the Act (cost, used flag,
+        # AMULET_ACTIVATED), then resolve its effects against that target.
+        self._commit_amulet_activation(
+            pending["amulet"],
+            pending["definition"],
+            hold_frame=frame,
+        )
+        if target_gone_illegal:
+            # The confirmed target became illegal between opening and
+            # confirming the selection. The command flow cannot produce this
+            # (a pending choice blocks every other command), so it is only
+            # reachable through direct state manipulation. Mirror the generic
+            # choice revalidation: the Act stays committed, the
+            # target-consuming operation is skipped and no second selection
+            # is offered (the confirmed identity is locked; handoff 0010).
+            self._log(
+                command.player_index,
+                f"目标 {option.label} 已不再合法，跳过",
+            )
+            frame._decision_meta["stale_activation_skip_index"] = next(
+                index
+                for index, frame_operation in enumerate(frame.operations)
+                if frame_operation is selection_operation
+            )
+            frame.pending_target_id = None
+        else:
+            frame.pending_target_id = selected_target_id
+            if (
+                selected_target_id is not None
+                and selection_operation.target_key
+                and not _operation_produces_output_binding(
+                    selection_operation
+                )
+            ):
+                # Mirror the generic choice path: bind the confirmed target
+                # through a snapshot so hand/graveyard targets (which are not
+                # board entities) resolve correctly.
+                frame._decision_meta["pending_target_snapshots"] = (
+                    self._bound_choice_snapshot(
+                        frame,
+                        request,
+                        selected_target_id,
+                    ),
+                )
+        self._continue_effects()
+        self._try_spellboost_hand()
 
     def _evolution_unlock_turn(self, player_index: int) -> int:
         if player_index == self.state.first_player:
@@ -2766,6 +2947,7 @@ class GameEngine:
             play_cost,
         )
         player.mana -= play_cost
+        player.played_base_costs.add(card.cost)
         self._record_combo(
             self.current_player,
             1,
@@ -3135,7 +3317,7 @@ class GameEngine:
                 metadata=entered_metadata,
             )
         )
-        self._initialize_earth_sigil(amulet, self.current_player)
+        self._initialize_amulet_stack(amulet, self.current_player)
         base_operations = self.rulebook.operations_for(card.card_id, Trigger.PLAY)
         mode_operations = mode_def.operations if mode_def is not None else ()
         resolved_base_operations = (
@@ -3299,7 +3481,7 @@ class GameEngine:
                 metadata={"source": amulet},
             )
         )
-        self._initialize_earth_sigil(amulet, self.current_player)
+        self._initialize_amulet_stack(amulet, self.current_player)
         ops = mode_def.operations if mode_def else ()
         self._start_effects(card, amulet.entity_id, ops, label="结晶")
 
@@ -3345,6 +3527,7 @@ class GameEngine:
         source_spellboost_count: int = 0,
         source_cost: int | None = None,
         attack_target_entity_id: int | None = None,
+        after_chain: bool = False,
     ) -> EffectFrame:
         resolved_controller = self.current_player if controller is None else controller
         if fusion_materials is None:
@@ -3379,7 +3562,11 @@ class GameEngine:
             move_source_to_graveyard=move_source_to_graveyard,
             attack_target_entity_id=attack_target_entity_id,
         )
-        self.state.effect_stack.append(frame)
+        if after_chain:
+            # A new ability waits below the active chain and earlier reactions.
+            self.state.effect_stack.insert(0, frame)
+        else:
+            self.state.effect_stack.append(frame)
         return frame
 
     def _queue_effects_from_frame(
@@ -3401,6 +3588,7 @@ class GameEngine:
             source_spellboost_count=parent.source_spellboost_count,
             source_cost=parent.source_cost,
         )
+        child.auto_resolve_choices = parent.auto_resolve_choices
         child.listener_activation_owner = parent.listener_activation_owner
         child.listener_activation_zone = parent.listener_activation_zone
         child.listener_activation_entity_id = (
@@ -3503,6 +3691,7 @@ class GameEngine:
             "allow_duplicate_targets": operation.allow_duplicate_targets,
             "exclude_source": operation.exclude_source,
             "exclude_attack_target": operation.exclude_attack_target,
+            "exclude_bound_key": operation.exclude_bound_key,
             "include_leader": operation.include_leader,
         }
         if operation.card_id is not None:
@@ -3966,7 +4155,12 @@ class GameEngine:
             "evolved_this_turn": player.evolved_this_turn,
             "super_evolved_this_turn": player.super_evolved_this_turn,
             "followers_evolved_this_match": player.followers_evolved_this_match,
+            "amulet_acted_this_turn": player.amulet_acted_this_turn,
+            "evidence_acted_this_turn": player.evidence_acted_this_turn,
             "cards_played_this_turn": player.cards_played_this_turn,
+            "played_base_costs": sorted(player.played_base_costs),
+            "attacked_leader_this_turn": player.attacked_leader_this_turn,
+            "attacked_leader_last_turn": player.attacked_leader_last_turn,
             "follower_attacks_this_turn": player.follower_attacks_this_turn,
             "followers_destroyed_this_turn": (
                 player.followers_destroyed_this_turn
@@ -4092,6 +4286,7 @@ class GameEngine:
             }
         return {
             "zone_type": "HandCard",
+            "last_words_removed": card.last_words_removed,
             "definition": self._card_fingerprint(card.definition),
             "entity_id": card.entity_id,
             "current_cost": card.current_cost,
@@ -4248,6 +4443,7 @@ class GameEngine:
                 "countdown": entity.countdown,
                 "play_mode_id": entity.play_mode_id,
                 "earth_sigil_count": entity.earth_sigil_count,
+                "evidence_count": entity.evidence_count,
                 "entered_turn": entity.entered_turn,
                 "activated_turn": entity.activated_turn,
                 "pending_destroy": entity.pending_destroy,
@@ -4570,6 +4766,7 @@ class GameEngine:
             operation.allow_duplicate_targets,
             operation.exclude_source,
             operation.exclude_attack_target,
+            operation.exclude_bound_key,
             self._hand_filter_fingerprint(operation.hand_filter),
             self._hand_filter_fingerprint(operation.history_filter),
             operation.distinct_card_names,
@@ -4644,6 +4841,7 @@ class GameEngine:
             deck_filter.class_name,
             deck_filter.cost_min,
             deck_filter.cost_max,
+            deck_filter.use_base_cost,
             deck_filter.costs,
             deck_filter.card_id,
             deck_filter.card_ids,
@@ -4652,7 +4850,7 @@ class GameEngine:
             deck_filter.tribe_name,
             deck_filter.life_min,
             deck_filter.life_max,
-        )
+        ) + ((deck_filter.ability_filter,) if deck_filter.ability_filter else ())
 
     def _board_filter_fingerprint(
         self,
@@ -5912,18 +6110,25 @@ class GameEngine:
                 break
             if frame.next_index >= len(frame.operations):
                 self.state.effect_stack.pop()
+                if frame.held_activation_events:
+                    # Release the held AMULET_ACTIVATED announcement only now
+                    # that the Act's own effects (including self-destruction)
+                    # have resolved, so Act reactions trigger afterwards
+                    # (handoff 0010 ordering ruling).
+                    held_events = frame.held_activation_events
+                    frame.held_activation_events = []
+                    for held_event in held_events:
+                        self._emit(held_event)
+                    self._resolve_event_queue()
                 if frame.defer_stabilize:
                     self._stabilize()
                 if frame.move_source_to_graveyard:
-                    spell_eid = frame._hand_source_entity_id
+                    # Finish the spell before adding its shadow, but before
+                    # releasing reactions such as a destroyed follower's Last Words.
                     self._send_to_graveyard(
                         frame.controller, frame.source_card, "spell_resolved",
-                        source_entity_id=spell_eid,
-                        origin=(
-                            frame._hand_source_origin
-                            if frame._hand_source_origin is not None
-                            else CardOrigin.UNKNOWN
-                        ),
+                        source_entity_id=frame._hand_source_entity_id,
+                        origin=frame._hand_source_origin or CardOrigin.UNKNOWN,
                         source_origin=frame._hand_source_origin_parent,
                     )
                     self._emit(
@@ -5944,12 +6149,33 @@ class GameEngine:
                         frame.expiring_emblem_owner,
                         frame.expiring_emblem_entity_id,
                     )
+                if not self.state.effect_stack and self._suspended_event_state is None:
+                    self._resolve_event_queue()
+                    self._stabilize()
                 continue
 
             operation = frame.operations[frame.next_index]
             clause_id = self._runtime_clause_id(operation, frame)
             if self.runtime_coverage is not None and clause_id is not None:
                 self.runtime_coverage.record_clause(clause_id, "entered")
+            stale_skip_index = frame._decision_meta.get(
+                "stale_activation_skip_index"
+            )
+            if (
+                stale_skip_index is not None
+                and stale_skip_index == frame.next_index
+            ):
+                # A confirmed 策动 target went illegal between selection and
+                # confirmation; its identity is locked, so skip this
+                # target-consuming operation instead of re-prompting
+                # (handoff 0010).
+                frame._decision_meta.pop("stale_activation_skip_index", None)
+                self._log(
+                    frame.controller,
+                    f"已确认的策动目标已不再合法，跳过：{frame.source_name}",
+                )
+                frame.next_index += 1
+                continue
             if (
                 operation.target_key
                 and operation.target is not TargetKind.PREVIOUS_TARGET
@@ -6375,6 +6601,9 @@ class GameEngine:
                             source_fusion_count=len(frame.fusion_materials),
                         )
                     ]
+                if operation.exclude_bound_key:
+                    excluded = frame._target_bindings.get(operation.exclude_bound_key, ())
+                    candidates = [x for x in candidates if x.entity_id not in excluded]
                 if (
                     operation.exclude_attack_target
                     and frame.attack_target_entity_id is not None
@@ -6454,8 +6683,16 @@ class GameEngine:
                     self._stabilize()
                     continue
             else:
-                target_id = frame.pending_target_id
-                frame.pending_target_id = None
+                # Only a selected-target operation consumes the pending target.
+                # Implicit/self/all/random operations compute their own target,
+                # so they must not clear it; otherwise a targeted 策动 whose
+                # choice operation is preceded by e.g. "destroy self" would lose
+                # its confirmed target and re-prompt (handoff 0010, Guild).
+                if is_choice_target(operation.target):
+                    target_id = frame.pending_target_id
+                    frame.pending_target_id = None
+                else:
+                    target_id = None
                 pending_snapshots = frame._decision_meta.pop(
                     "pending_target_snapshots",
                     None,
@@ -6543,6 +6780,9 @@ class GameEngine:
             or has_union_burst
             or self.rulebook.countdown_for(card.card_id) is not None
             or self.rulebook.activation_for(card.card_id) is not None
+            or self.rulebook.operations_for(card.card_id, Trigger.TURN_END)
+            or any(listener.zone == ListenerZone.BOARD
+                   for listener in self.rulebook.listeners_for(card.card_id))
         ):
             pass
         elif not operations and not has_union_burst:
@@ -6561,6 +6801,10 @@ class GameEngine:
             for op in operations
         ):
             return False
+
+        # A missing Fanfare target does not prevent placing an amulet.
+        if card.card_type == "护符":
+            return True
 
         all_require_target = all(
             self._operation_consumes_target(op)
@@ -7117,6 +7361,7 @@ class GameEngine:
             EffectKind.DRAW,
             EffectKind.DRAW_FILTERED,
             EffectKind.ADD_CARD,
+            EffectKind.COPY_RANDOM_ENEMY_DECK_TO_HAND,
         }:
             if snapshot is None or snapshot.zone != "hand":
                 return False
@@ -7528,6 +7773,8 @@ class GameEngine:
             )
         )
         self._resolve_event_queue()
+        if self.terminated:
+            return
         if self.state.pending_choice is not None:
             self._suspended_action = "attack"
             self._suspended_action_state = {
@@ -7546,6 +7793,7 @@ class GameEngine:
 
         attacker.consume_attack()
         if target is None:
+            player.attacked_leader_this_turn = True
             result = self.apply_damage(attacker, None, attacker.attack, DamageType.COMBAT, self.current_player, attacker=attacker)
             was_ambush = attacker.ambush_active
             attacker.ambush_active = False
@@ -7577,6 +7825,8 @@ class GameEngine:
             )
         )
         self._resolve_event_queue()
+        if self.terminated:
+            return
         if self.state.pending_choice is not None:
             self._suspended_action = "attack"
             self._suspended_action_state = {
@@ -7636,6 +7886,8 @@ class GameEngine:
     def _resume_attack(self, state: dict) -> None:
         self._suspended_action = None
         self._suspended_action_state = None
+        if self.terminated:
+            return
         phase = state["phase"]
         attacker_id = state["attacker_id"]
         target_id = state["target_id"]
@@ -7660,6 +7912,7 @@ class GameEngine:
         if phase == "declared":
             attacker.consume_attack()
             if target is None:
+                player.attacked_leader_this_turn = True
                 result = self.apply_damage(attacker, None, attacker.attack, DamageType.COMBAT, self.current_player, attacker=attacker)
                 was_ambush = attacker.ambush_active
                 attacker.ambush_active = False
@@ -7690,6 +7943,8 @@ class GameEngine:
                 )
             )
             self._resolve_event_queue()
+            if self.terminated:
+                return
             if self.state.pending_choice is not None:
                 self._suspended_action = "attack"
                 self._suspended_action_state = {
@@ -7750,6 +8005,9 @@ class GameEngine:
         if phase == "last_words":
             self._finish_turn_end_timing(player_index)
             return
+        if phase == "after_end_event":
+            self._advance_after_end_event(player_index)
+            return
         if phase == "transition":
             self._complete_end_turn_transition(player_index)
             return
@@ -7804,6 +8062,15 @@ class GameEngine:
                 "operations": operations,
                 "source_snapshot": snapshot,
             })
+        # Freeze end-of-turn invocation eligibility with the other triggers.
+        seen = set()
+        for card in self.players[ending_player].deck:
+            invocation = self.rulebook.invocation_for(card.card_id)
+            if (invocation and invocation.trigger is Trigger.TURN_END
+                    and card.card_id not in seen and card.card_type == "随从"
+                    and self._invocation_conditions_met(ending_player, card.card_id)):
+                records.append({"invoke": card.card_id})
+                seen.add(card.card_id)
         return records
 
     def _continue_turn_end_records(
@@ -7814,6 +8081,32 @@ class GameEngine:
         records = list(remaining_records)
         while records:
             record = records.pop(0)
+            if "invoke" in record:
+                player = self.players[player_index]
+                if len(player.board) >= self.config.max_board:
+                    continue
+                match = next((i for i,c in enumerate(player.deck)
+                              if c.card_id == record["invoke"]), None)
+                if match is None:
+                    continue
+                card = player.deck.pop(match)
+                definition = getattr(card, "definition", card)
+                unit = self._summon_follower_to_board(
+                    player_index, definition, summon_cause="invocation", origin=CardOrigin.DECK)
+                for event in (EventType.FOLLOWER_SUMMONED, EventType.CARD_INVOKED):
+                    self._emit(GameEvent(event, player_index, source_id=unit.entity_id,
+                                         metadata={"source": unit, "card_id": card.card_id,
+                                                   "origin": unit.origin.value,
+                                                   "via": "invocation", "derived": False,
+                                                   "token": False}))
+                self._resolve_event_queue()
+                self._stabilize()
+                if self.terminated:
+                    return
+                if self.state.pending_choice is not None:
+                    self._suspend_turn_end(player_index, "records", records)
+                    return
+                continue
             self._start_effects(
                 record["definition"],
                 record["entity_id"],
@@ -7853,8 +8146,24 @@ class GameEngine:
             return
         self._refund_pending_extra_pp(player_index)
         self._emit(GameEvent(EventType.TURN_ENDED, player_index))
+        # Resolve hand listeners before clearing combo and switching sides.
+        self._resolve_event_queue()
+        self._stabilize()
+        if self.terminated:
+            return
+        if self.state.pending_choice is not None:
+            self._suspend_turn_end(player_index, "after_end_event")
+            return
+        self._advance_after_end_event(player_index)
+
+    def _advance_after_end_event(self, player_index: int) -> None:
         self._log(player_index, "结束回合")
+        self.players[player_index].amulet_acted_this_turn = False
+        self.players[player_index].evidence_acted_this_turn = False
         self.players[player_index].cards_played_this_turn = 0
+        player = self.players[player_index]
+        player.attacked_leader_last_turn = player.attacked_leader_this_turn
+        player.attacked_leader_this_turn = False
         self.players[player_index].follower_attacks_this_turn = 0
         self.players[player_index].mana = min(
             self.players[player_index].mana,
@@ -7993,6 +8302,9 @@ class GameEngine:
             return
         if request.choice_kind is ChoiceKind.FUSION:
             self._resolve_fusion_choice(command, request)
+            return
+        if request.continuation_id.startswith("amulet_activation:"):
+            self._resolve_amulet_activation_choice(command, request)
             return
         self._log(
             command.player_index,
@@ -8205,6 +8517,8 @@ class GameEngine:
 
         player.evolved_this_turn = False
         player.super_evolved_this_turn = False
+        player.amulet_acted_this_turn = False
+        player.evidence_acted_this_turn = False
         player.cards_played_this_turn = 0
         player.follower_attacks_this_turn = 0
         player.followers_destroyed_this_turn = 0
@@ -8814,7 +9128,7 @@ class GameEngine:
             )
 
     def _build_eval_context(self, frame: EffectFrame, target_id: int | None) -> EvalContext:
-        return self._eval_context(
+        ctx = self._eval_context(
             frame.controller,
             source_entity_id=frame.source_entity_id,
             target_entity_id=target_id,
@@ -8834,6 +9148,14 @@ class GameEngine:
             attack_target_entity_id=frame.attack_target_entity_id,
             bound_target_snapshots=frame._target_binding_snapshots,
         )
+        if frame.emblem_activation_entity_id is not None:
+            for crest in self.players[frame.controller].emblems:
+                if crest.entity_id == frame.emblem_activation_entity_id:
+                    ctx.emblem_activation_count = crest.activation_counts.get(
+                        frame.emblem_activation_trigger_index, 0
+                    ) + 1
+                    break
+        return ctx
 
     def _resolve_amount(self, operation: EffectOperation, ctx: EvalContext) -> int:
         if operation.amount_expr is not None:
@@ -9076,6 +9398,10 @@ class GameEngine:
                     effect,
                     snapshots=tuple(drawn_snapshots),
                 )
+        elif effect.kind is EffectKind.DRAW_SUMMON_FOREST_FOLLOWER:
+            drawn = self._draw(frame.controller, reason=frame.source_name)
+            if drawn and drawn.definition.class_id == 1 and drawn.card_type == "随从":
+                self._execute_summon_from_hand(effect, frame, drawn.entity_id)
         elif effect.kind is EffectKind.DRAW_FILTERED:
             draw_player = (
                 1 - frame.controller
@@ -9255,6 +9581,11 @@ class GameEngine:
             self.apply_damage(None, target, effect.amount, DamageType.EFFECT, frame.controller)
         elif effect.kind is EffectKind.DISTRIBUTE_DAMAGE:
             self._execute_distribute_damage(effect, frame)
+        elif effect.kind is EffectKind.SPEND_MANA:
+            if not 0 <= effect.amount <= player.mana:
+                raise IllegalCommand("invalid PP expenditure")
+            self._commit_extra_pp_for_cost(frame.controller, effect.amount)
+            player.mana -= effect.amount
         elif effect.kind is EffectKind.RESTORE_MANA:
             restored = min(
                 effect.amount,
@@ -9455,6 +9786,15 @@ class GameEngine:
                 frame.controller,
                 f"属性变化 {effect.amount}/{effect.secondary_amount}",
             )
+        elif effect.kind is EffectKind.SWAP_HAND_STATS:
+            owner, card = self._find_hand_card_with_owner(frame.source_entity_id)
+            if owner != frame.controller or card.attack is None or card.life is None:
+                raise IllegalCommand("Stat swap requires a follower in your hand")
+            delta = card.life - card.attack
+            card.add_stat_modifier(StatModifier(
+                modifier_id=self._allocate_modifier_id(), attack_delta=delta,
+                health_delta=-delta, duration=effect.duration.value,
+            ))
         elif effect.kind is EffectKind.BUFF_HAND_CARD:
             owner, hand_card = self._find_hand_card_with_owner(target_id)
             expected_owner = (
@@ -9539,6 +9879,15 @@ class GameEngine:
                 frame.controller,
                 f"手牌 {hand_card.name} 的奥义计量 +{effect.amount}",
             )
+        elif effect.kind is EffectKind.DESTROY_SAME_NAME:
+            selected = self._find_board_entity(target_id)
+            for unit in tuple(self.players[1 - frame.controller].board):
+                if isinstance(unit, Unit) and unit.definition.name == selected.definition.name:
+                    self._attempt_effect_destroy_unit(
+                        unit, controller=frame.controller,
+                        source_entity_id=frame.source_entity_id,
+                        source_card_id=frame.source_card_id,
+                    )
         elif effect.kind is EffectKind.DESTROY:
             target = self._find_board_entity(target_id)
             target_snapshot = (
@@ -9589,6 +9938,11 @@ class GameEngine:
                 )
         elif effect.kind is EffectKind.SUMMON:
             self._execute_summon(effect, frame)
+        elif effect.kind in {EffectKind.SUMMON_SOURCE_DEFINITION, EffectKind.SUMMON_EVENT_DEFINITION}:
+            definition_id = (frame.source_card_id if effect.kind is EffectKind.SUMMON_SOURCE_DEFINITION
+                             else frame.event_source_card_id)
+            if definition_id is not None:
+                self._execute_summon(replace(effect, kind=EffectKind.SUMMON, card_id=definition_id), frame)
         elif effect.kind is EffectKind.SUMMON_COPY:
             self._execute_summon_copy(effect, frame, target_id)
         elif effect.kind is EffectKind.SUMMON_EXACT_COPY:
@@ -9615,6 +9969,8 @@ class GameEngine:
             self._execute_copy_leftmost_hand_to_hand(effect, frame)
         elif effect.kind is EffectKind.COPY_RANDOM_ENEMY_DECK_TO_HAND:
             self._execute_copy_random_enemy_deck_to_hand(effect, frame)
+        elif effect.kind in {EffectKind.SHUFFLE_HIGHEST_DESTROYED, EffectKind.SUMMON_DISTINCT_DESTROYED}:
+            self._resolve_destroyed_copies(effect, frame)
         elif effect.kind is EffectKind.COPY_DESTROYED_FOLLOWERS_TO_HAND:
             self._execute_copy_destroyed_followers_to_hand(effect, frame)
         elif effect.kind is EffectKind.REDRAW_HAND:
@@ -9663,8 +10019,20 @@ class GameEngine:
             self._execute_buff_deck_cards(effect, frame)
         elif effect.kind is EffectKind.REPLACE_DECK:
             self._execute_replace_deck(effect, frame)
+        elif effect.kind is EffectKind.BANISH_LOWEST_COST_HAND:
+            self._banish_lowest_cost_hand(frame)
         elif effect.kind is EffectKind.BANISH_DECK_DUPLICATES:
             self._execute_banish_deck_duplicates(frame)
+        elif effect.kind is EffectKind.DISCARD_EVIDENCE_DAMAGE:
+            materials = [c.entity_id for c in self._hand_cards(frame.controller)
+                         if c.definition.tribe_id == 21 and c.definition.card_type == "护符"]
+            for entity_id in materials:
+                self._execute_discard(entity_id, frame)
+            if materials:
+                hit = EffectOperation(EffectKind.DAMAGE_UNIT, TargetKind.RANDOM_ENEMY_UNIT,
+                                      amount=effect.amount)
+                self._queue_effects_from_frame(frame, (hit,) * len(materials),
+                                               label=f"Evidence × {len(materials)}")
         elif effect.kind is EffectKind.BANISH_DECK_FILTERED:
             self._execute_banish_deck_filtered(effect, frame)
         elif effect.kind is EffectKind.SET_EMPTY_DECK_OUTCOME:
@@ -9705,6 +10073,13 @@ class GameEngine:
             self._execute_add_combo(effect, frame)
         elif effect.kind is EffectKind.ADD_SHADOWS:
             self._execute_add_shadows(effect, frame)
+        elif effect.kind is EffectKind.CONSUME_EVIDENCE:
+            for evidence in self.players[frame.controller].board:
+                if isinstance(evidence, Amulet) and evidence.evidence_count:
+                    evidence.evidence_count = max(0, evidence.evidence_count - effect.amount)
+                    if not evidence.evidence_count:
+                        self._destroy_amulet(evidence, player_index=frame.controller)
+                    break
         elif effect.kind is EffectKind.ADD_EARTH_SIGILS:
             self._execute_add_earth_sigils(effect, frame)
         elif effect.kind is EffectKind.EARTH_RITE:
@@ -10090,6 +10465,11 @@ class GameEngine:
     def _execute_remove_last_words(
         self, frame: EffectFrame, target_id: int | None
     ) -> None:
+        hand_target = next((c for c in self.players[frame.controller].hand
+                            if isinstance(c, HandCard) and c.entity_id == target_id), None)
+        if hand_target is not None:
+            hand_target.last_words_removed = True
+            return
         target = self._find_board_entity(target_id)
         if not isinstance(target, Unit):
             raise IllegalCommand("remove_last_words target must be a follower")
@@ -10527,6 +10907,22 @@ class GameEngine:
             f"{frame.source_name} 将牌组替换为 {len(definitions)} 张卡牌",
         )
 
+    def _banish_lowest_cost_hand(self, frame: EffectFrame) -> None:
+        player = self.players[frame.controller]
+        if not player.hand:
+            return
+        minimum = min(card.current_cost for card in player.hand)
+        chosen = self.random.choice([c for c in player.hand if c.current_cost == minimum])
+        player.hand.remove(chosen)
+        player.banished.append(chosen.definition)
+        self._emit(GameEvent(
+            EventType.CARD_BANISHED, frame.controller,
+            source_id=frame.source_entity_id,
+            metadata={"source_card_id": frame.source_card_id,
+                      "card_id": chosen.definition.card_id,
+                      "definition": chosen.definition, "from_zone": "hand"},
+        ))
+
     def _execute_banish_deck_duplicates(
         self,
         frame: EffectFrame,
@@ -10874,6 +11270,7 @@ class GameEngine:
         )
         player = self.players[frame.controller]
         copied_count = 0
+        copy_snapshots = []
         for raw_card in selected:
             definition = (
                 raw_card.definition
@@ -10913,6 +11310,7 @@ class GameEngine:
                     )
                     for modifier in raw_card.cost_modifiers
                 ]
+            copy_snapshots.append(self._bound_hand_snapshot(frame.controller, copied))
             copied_count += 1
             self._emit(
                 GameEvent(
@@ -10936,11 +11334,30 @@ class GameEngine:
                     },
                 )
             )
+        if effect.target_key:
+            self._bind_targets(frame, effect.target_key, tuple(c.entity_id for c in copy_snapshots),
+                               effect, snapshots=tuple(copy_snapshots))
         self._log(
             frame.controller,
             f"{frame.source_name} 将敌方牌组中随机 {len(selected)} 张卡牌"
             f"的完全相同复制品以非公开形式加入手牌（成功 {copied_count} 张）",
         )
+
+    def _resolve_destroyed_copies(self, effect, frame):
+        cards = [r.definition for r in self.state.destroyed_followers
+                 if r.owner == frame.controller]
+        if not cards:
+            return
+        if effect.kind is EffectKind.SHUFFLE_HIGHEST_DESTROYED:
+            cost = max(c.cost for c in cards)
+            card = self.random.choice([c for c in cards if c.cost == cost])
+            self._execute_add_card_to_deck(
+                replace(effect, kind=EffectKind.ADD_CARD_TO_DECK, card_id=card.card_id), frame)
+        else:
+            names = list({c.name: c for c in cards}.values())
+            for card in self.random.sample(names, min(effect.amount, len(names))):
+                self._execute_summon(
+                    replace(effect, kind=EffectKind.SUMMON, card_id=card.card_id, amount=1), frame)
 
     def _execute_copy_destroyed_followers_to_hand(
         self,
@@ -11104,7 +11521,7 @@ class GameEngine:
                     },
                 )
             )
-            self._initialize_earth_sigil(amulet, frame.controller)
+            self._initialize_amulet_stack(amulet, frame.controller)
         if effect.target_key:
             self._bind_targets(
                 frame,
@@ -11837,7 +12254,7 @@ class GameEngine:
                     },
                 )
             )
-            self._initialize_earth_sigil(fresh, owner)
+            self._initialize_amulet_stack(fresh, owner)
             self._log(
                 frame.controller,
                 f"{old_name} 变形为护符 {replacement.name}",
@@ -12354,7 +12771,7 @@ class GameEngine:
                 instance.entity_id,
                 emblem_def.on_gain,
                 controller=player_index,
-                label="纹章 获得时",
+                label="纹章 获得时", after_chain=True,
             )
 
     def _execute_remove_emblem(self, effect: EffectOperation, frame: EffectFrame) -> None:
@@ -12377,14 +12794,14 @@ class GameEngine:
                 target,
                 removal_cause="effect",
             )
-        for target in reversed(targets):
+        for target in targets:
             if target.definition.last_words:
                 self._queue_effects(
                     self._emblem_effect_source_card(target.definition),
                     None,
                     target.definition.last_words,
                     controller=player_index,
-                    label="纹章 谢幕曲",
+                    label="纹章 谢幕曲", after_chain=True,
                 )
 
     def _execute_remove_all_emblems(
@@ -12404,14 +12821,14 @@ class GameEngine:
                 target,
                 removal_cause="effect",
             )
-        for target in reversed(targets):
+        for target in targets:
             if target.definition.last_words:
                 self._queue_effects(
                     self._emblem_effect_source_card(target.definition),
                     None,
                     target.definition.last_words,
                     controller=player_index,
-                    label="纹章 谢幕曲",
+                    label="纹章 谢幕曲", after_chain=True,
                 )
 
     def _emblem_effect_source_card(self, definition):
@@ -12494,7 +12911,10 @@ class GameEngine:
         controller: int,
         source_entity_id: int | None,
         emblem_entity_id: int | None = None,
+        activation_count: int = 0,
     ) -> bool:
+        ctx = self._eval_context(controller, source_entity_id=source_entity_id)
+        ctx.emblem_activation_count = activation_count
         if operation.kind is EffectKind.TARGET_EXISTS:
             branch_ops = (
                 operation.then_operations
@@ -12509,12 +12929,13 @@ class GameEngine:
         if operation.kind is EffectKind.CONDITIONAL:
             condition_state = evaluate_conditions_without_target(
                 operation.conditions,
-                self._eval_context(
-                    controller,
-                    source_entity_id=source_entity_id,
-                ),
+                ctx,
             )
             if condition_state is PartialConditionResult.TRUE:
+                # A numbered crest step advances even when its effect has no target.
+                if any(c.type is ConditionType.EMBLEM_ACTIVATION_EQUALS
+                       for c in operation.conditions):
+                    return True
                 branch_ops = operation.then_operations
             elif condition_state is PartialConditionResult.FALSE:
                 branch_ops = operation.else_operations
@@ -12528,15 +12949,13 @@ class GameEngine:
                     controller,
                     source_entity_id,
                     emblem_entity_id,
+                    activation_count,
                 )
                 for branch_operation in branch_ops
             )
         condition_state = evaluate_conditions_without_target(
             operation.conditions,
-            self._eval_context(
-                controller,
-                source_entity_id=source_entity_id,
-            ),
+            ctx,
         )
         if condition_state is PartialConditionResult.FALSE:
             return False
@@ -12922,9 +13341,18 @@ class GameEngine:
         return records
 
     def _dispatch_card_listeners(self, event: GameEvent) -> None:
+        # Field banishment listeners ignore cards removed from hand, deck or graveyard.
+        if event.type is EventType.CARD_BANISHED and not isinstance(
+            event.metadata.get("source"), (Unit, Amulet)
+        ):
+            return
         records = self._listener_source_records(event)
         if not records:
             return
+        self._queue_listener_batch(event, records)
+        self._continue_effects()
+
+    def _queue_listener_batch(self, event: GameEvent, records: list[dict[str, object]]) -> None:
         batch_id = self._next_listener_batch_id
         self._next_listener_batch_id += 1
         self._listener_batches[batch_id] = {
@@ -12937,7 +13365,6 @@ class GameEngine:
             "event_metadata": dict(event.metadata),
         }
         self._queue_next_card_listener(batch_id)
-        self._continue_effects()
 
     def _queue_next_card_listener(self, batch_id: int) -> None:
         batch = self._listener_batches.get(batch_id)
@@ -13035,8 +13462,11 @@ class GameEngine:
             frame.listener_activation_entity_id = entity_id
             frame.listener_activation_card_id = card_id
             frame.listener_activation_definition_index = definition_index
-            frame.listener_activation_count = activation_count
+            frame.listener_activation_count = definition.activation_step(activation_count)
             frame.event_source_entity_id = batch.get("event_source_id")
+            event_source = batch.get("event_metadata", {}).get("source")
+            if isinstance(event_source, Unit):
+                frame.event_source_card_id = event_source.definition.card_id
             event_base_cost = batch.get("event_metadata", {}).get("base_cost")
             frame.event_source_base_cost = (
                 event_base_cost
@@ -13061,6 +13491,7 @@ class GameEngine:
         event_metadata: dict[str, object] | None = None,
         eligible_sources: tuple[tuple[int, int], ...] | None = None,
         freeze_conditions: bool = False,
+        expire_after: int | None = None,
     ) -> None:
         records: list[tuple[int, int, int, str, bool]] = []
         for pi in (0, 1):
@@ -13102,6 +13533,7 @@ class GameEngine:
                                         pi,
                                         source_id,
                                         ei.entity_id,
+                                        ei.activation_counts.get(ti, 0) + 1,
                                     )
                                     for operation in tr.operations
                                 ):
@@ -13121,6 +13553,9 @@ class GameEngine:
             )
         )
         if not records:
+            if expire_after is not None:
+                self._queue_next_emblem_expiration(expire_after)
+                self._continue_effects()
             return
         event_target = (
             None
@@ -13136,6 +13571,7 @@ class GameEngine:
         self._next_emblem_batch_id += 1
         self._emblem_batches[batch_id] = {
             "records": records,
+            "expire_after": expire_after,
             "source_id": source_id,
             "attack_target_entity_id": attack_target_entity_id,
             "event_player": event_player,
@@ -13191,10 +13627,17 @@ class GameEngine:
                 and not isinstance(card_id, bool)
                 and isinstance(mode_id, str)
             ):
-                enhanced = any(
-                    mode.mode_id == mode_id and mode.is_enhance
-                    for mode in self.rulebook.modes_for(card_id)
-                )
+                for mode in self.rulebook.modes_for(card_id):
+                    if mode.mode_id != mode_id:
+                        continue
+                    enhanced = mode.is_enhance
+                    # Match the type actually played without changing the printed card.
+                    if isinstance(definition, CardDefinition):
+                        if mode.is_crystallize:
+                            definition = replace(definition, card_type="护符")
+                        elif mode.is_accelerate:
+                            definition = replace(definition, card_type="法术")
+                    break
         return event_filter.matches(
             definition if isinstance(definition, CardDefinition) else None,
             source,
@@ -13278,6 +13721,7 @@ class GameEngine:
                     player_index,
                     batch.get("source_id"),
                     ei.entity_id,
+                    ei.activation_counts.get(trigger_index, 0) + 1,
                 )
                 for operation in tr.operations
             ):
@@ -13321,6 +13765,8 @@ class GameEngine:
             frame.emblem_activation_trigger_index = trigger_index
             return
         self._emblem_batches.pop(batch_id, None)
+        if batch.get("expire_after") is not None:
+            self._queue_next_emblem_expiration(batch["expire_after"])
 
     def _record_emblem_trigger_event(
         self,
@@ -13438,22 +13884,8 @@ class GameEngine:
                     "condition_target_key requires exactly one bound target snapshot"
                 )
             target_snapshot = snapshots[0]
-        ctx = self._eval_context(
-            frame.controller,
-            source_entity_id=frame.source_entity_id,
-            source_card_id=frame.source_card_id,
-            source_fusion_count=len(frame.fusion_materials),
-            source_spellboost_count=frame.source_spellboost_count,
-            source_cost=frame.source_cost,
-            distributed_value=frame.distributed_value,
-            listener_activation_count=frame.listener_activation_count,
-            event_source_entity_id=frame.event_source_entity_id,
-            event_source_base_cost=frame.event_source_base_cost,
-            source_snapshot=frame.source_snapshot,
-            attack_target_entity_id=frame.attack_target_entity_id,
-            target_snapshot=target_snapshot,
-            bound_target_snapshots=frame._target_binding_snapshots,
-        )
+        ctx = self._build_eval_context(frame, None)
+        ctx.target_snapshot = target_snapshot
         if target_snapshot is None:
             condition_matches = (
                 evaluate_conditions_without_target(effect.conditions, ctx)
@@ -13718,8 +14150,13 @@ class GameEngine:
                 for ei in expired
             ],
         }
-        self._queue_next_emblem_expiration(batch_id)
-        self._continue_effects()
+        # Only the natural tick grants the final start-of-turn trigger.
+        # Finish it (including any pending choices) before removing the crests.
+        self._dispatch_emblem_triggers(
+            player_index, "turn_start", freeze_conditions=True,
+            eligible_sources=tuple((player_index, ei.entity_id) for ei in expired),
+            expire_after=batch_id,
+        )
 
     def _queue_next_emblem_expiration(self, batch_id: int) -> None:
         batch = self._emblem_expiration_batches.get(batch_id)
@@ -13886,7 +14323,7 @@ class GameEngine:
                     metadata={"source": amulet},
                 )
             )
-            self._initialize_earth_sigil(amulet, summon_owner)
+            self._initialize_amulet_stack(amulet, summon_owner)
         else:
             if effect.target_key:
                 self._bind_targets(frame, effect.target_key, (), effect)
@@ -14017,7 +14454,7 @@ class GameEngine:
                     metadata=metadata,
                 )
             )
-            self._initialize_earth_sigil(amulet, frame.controller)
+            self._initialize_amulet_stack(amulet, frame.controller)
 
         if effect.target_key:
             self._bind_targets(
@@ -14041,13 +14478,20 @@ class GameEngine:
             if self._is_earth_sigil_amulet(entity)
         ]
 
-    def _initialize_earth_sigil(
+    def _initialize_amulet_stack(
         self,
         amulet: Amulet,
         player_index: int,
         *,
         initial_count: int = 1,
     ) -> None:
+        if amulet.definition.tribe_id == 21:  # Evidence
+            amulet.evidence_count = initial_count
+            for old in tuple(self.players[player_index].board):
+                if isinstance(old, Amulet) and old is not amulet and old.evidence_count:
+                    amulet.evidence_count += old.evidence_count
+                    self._banish_board_entity(old, player_index)
+            return
         if not self._is_earth_sigil_amulet(amulet):
             return
         if initial_count <= 0:
@@ -14213,7 +14657,7 @@ class GameEngine:
                 },
             )
         )
-        self._initialize_earth_sigil(
+        self._initialize_amulet_stack(
             amulet,
             frame.controller,
             initial_count=amount,
@@ -14698,6 +15142,18 @@ class GameEngine:
                 metadata=leave_metadata,
             )
         )
+
+        operations = self.rulebook.operations_for(
+            entity.definition.card_id, Trigger.BANISHED_FROM_BOARD
+        )
+        if operations:
+            nested = bool(self.state.effect_stack)
+            self._queue_effects(
+                entity.definition, entity.entity_id, operations,
+                controller=owner, label="消失", after_chain=True,
+            )
+            if not nested:
+                self._continue_effects()
 
     def _execute_add_card(self, effect: EffectOperation, frame: EffectFrame) -> None:
         if effect.card_id is None:
@@ -15191,7 +15647,7 @@ class GameEngine:
                         discarded_eid,
                         discarded_operations,
                         controller=frame.controller,
-                        label="被弃置",
+                        label="被弃置", after_chain=True,
                         source_spellboost_count=(
                             hand_card.spellboost_count
                             if isinstance(hand_card, HandCard)
@@ -15233,6 +15689,9 @@ class GameEngine:
         return trigger
 
     def _resolve_event_queue(self) -> None:
+        # Complete the current effect chain before starting other abilities.
+        if self.state.effect_stack:
+            return
         if self._card_listener_batch_active():
             return
         if self._suspended_event_state is not None and self.state.pending_choice is None:
@@ -15254,44 +15713,18 @@ class GameEngine:
         while self.state.event_queue:
             self._step()
             event = self.state.event_queue.popleft()
-            self._record_event(event)
+            if event.type is EventType.FOLLOWER_SUPER_EVOLVED:
+                self._record_event(event)
             if self.terminated:
                 continue
             if event.type is EventType.FOLLOWER_DESTROYED:
                 self._resolve_super_evolution_attack_bonus(event)
                 if self.terminated:
                     continue
-            if self._event_is_enhanced_card_play(event):
-                self._advance_faiths_for_event(
-                    event.player_index,
-                    FaithTrigger.CARD_ENHANCED,
-                    event,
-                )
-            if event.type is EventType.FOLLOWER_SUMMONED:
-                self._advance_faiths_for_event(
-                    event.player_index,
-                    FaithTrigger.FOLLOWER_SUMMONED,
-                    event,
-                )
             counts_as_evolution = self._event_counts_as_evolution(event)
-            if counts_as_evolution:
-                self._advance_faiths_for_event(
-                    event.player_index,
-                    FaithTrigger.FOLLOWER_EVOLVED,
-                    event,
-                )
-            if event.type is EventType.AMULET_DESTROYED:
-                self._advance_faiths_for_event(
-                    event.player_index,
-                    FaithTrigger.AMULET_DESTROYED,
-                    event,
-                )
-            if event.type is EventType.MODE_SELECTED:
-                self._advance_faiths_for_event(
-                    event.player_index,
-                    FaithTrigger.MODE_SELECTED,
-                    event,
-                )
+            faith_trigger = self._faith_trigger_for_event(event)
+            if faith_trigger is not None:
+                self._dispatch_faith_abilities(event.player_index, faith_trigger, event)
             ability_event = event_to_ability.get(event.type)
             trigger_keywords = event.metadata.get("trigger_abilities") is not False
             if (
@@ -15573,6 +16006,12 @@ class GameEngine:
                 self._continue_batch_lws()
                 if self.state.pending_choice is not None:
                     return
+            while (not self._defer_last_words and not self.state.effect_stack
+                   and self._deferred_death_batches):
+                self._suspended_batch, self._suspended_lw_records = self._deferred_death_batches.pop(0)
+                self._continue_batch_lws()
+                if self.state.pending_choice is not None:
+                    return
             self._do_stabilize()
         finally:
             self._stabilizing = False
@@ -15681,7 +16120,7 @@ class GameEngine:
             if self.terminated:
                 return
             if self.state.pending_choice is not None:
-                if self._defer_last_words:
+                if self._defer_last_words or self.state.effect_stack:
                     self._deferred_death_batches.append(
                         (batch, list(lw_records))
                     )
@@ -15690,7 +16129,7 @@ class GameEngine:
                     self._suspended_lw_records = list(lw_records)
                 return
 
-            if self._defer_last_words:
+            if self._defer_last_words or self.state.effect_stack:
                 self._deferred_death_batches.append(
                     (batch, list(lw_records))
                 )
@@ -15964,7 +16403,14 @@ class GameEngine:
 
         operations = (
             self.rulebook.operations_for(record.card_id, Trigger.LAST_WORDS)
-            + record.granted_last_words
+            + tuple(
+                # The destroyed follower no longer has a live board target.
+                replace(op, kind=EffectKind.SUMMON, target=TargetKind.OWN_LEADER,
+                        card_id=record.card_id)
+                if op.kind is EffectKind.SUMMON_COPY and op.target is TargetKind.SELF
+                else op
+                for op in record.granted_last_words
+            )
         )
         if not operations and record.card_type == "护符":
             operations = self.rulebook.operations_for(record.card_id, Trigger.COUNTDOWN_EXPIRED)
@@ -15982,7 +16428,7 @@ class GameEngine:
     def _check_game_over(self) -> None:
         dead = [index for index, player in enumerate(self.players) if player.health <= 0]
         if dead:
-            self.state.winner = None if len(dead) == 2 else 1 - dead[0]
+            self.state.winner = 1 - (self.current_player if len(dead) == 2 else dead[0])
             self.state.phase = Phase.FINISHED
         elif self.config.max_turns is not None and self.turn > self.config.max_turns:
             health = [player.health for player in self.players]
@@ -16952,6 +17398,8 @@ class GameEngine:
                             f"Invariant failed: {zone} activated_turn is invalid"
                         )
                     is_earth_sigil = self._is_earth_sigil_amulet(entity)
+                    if entity.evidence_count < 0 or (entity.evidence_count and entity.definition.tribe_id != 21):
+                        raise IllegalCommand(f"Invariant failed: {zone} invalid Evidence count")
                     if entity.earth_sigil_count < 0:
                         raise IllegalCommand(
                             f"Invariant failed: {zone} earth_sigil_count is negative"
@@ -17973,7 +18421,41 @@ class GameEngine:
                     for emblem in player.emblems
                 ),
             )
+        # Record facts and update resources now. Only reactions wait.
+        # Super-evolution starts only after any pending evolution choices.
+        if event.type is not EventType.FOLLOWER_SUPER_EVOLVED:
+            self._record_event(event)
+        # Ajurafleet's own surviving-hit reaction resolves between waves.
+        # Leave other listeners queued until the full chain completes.
+        if (event.type is EventType.FOLLOWER_DAMAGED_SURVIVED
+                and event.metadata.get("card_id") == 10344110
+                and self.state.effect_stack
+                and self.state.effect_stack[-1].source_entity_id == event.source_id):
+            records = [r for r in self._listener_source_records(event)
+                       if r["source_entity_id"] == event.source_id]
+            if records:
+                self._queue_listener_batch(event, records)
+                event = replace(event, listener_sources=tuple(
+                    src for src in event.listener_sources if src[2] != event.source_id
+                ))
         self.state.event_queue.append(event)
+        if not self.terminated:
+            trigger = self._faith_trigger_for_event(event)
+            if trigger is not None:
+                self._advance_faiths_for_event(event.player_index, trigger, event)
+
+    def _faith_trigger_for_event(self, event: GameEvent) -> FaithTrigger | None:
+        if self._event_is_enhanced_card_play(event):
+            return FaithTrigger.CARD_ENHANCED
+        if event.type is EventType.FOLLOWER_SUMMONED:
+            return FaithTrigger.FOLLOWER_SUMMONED
+        if self._event_counts_as_evolution(event):
+            return FaithTrigger.FOLLOWER_EVOLVED
+        if event.type is EventType.AMULET_DESTROYED:
+            return FaithTrigger.AMULET_DESTROYED
+        if event.type is EventType.MODE_SELECTED:
+            return FaithTrigger.MODE_SELECTED
+        return None
 
     def _dispatch_ability(
         self,
@@ -18241,6 +18723,8 @@ class GameEngine:
                 duration=modifier.duration,
                 expires_for_player=modifier.expires_for_player,
             )
+        if hand_card.last_words_removed:
+            unit.remove_last_words()
         unit.granted_last_words = list(hand_card.granted_last_words)
         unit.effect_destroy_immunity = hand_card.effect_destroy_immunity
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from tests.archive_coverage import historical_replay_assets
 from pathlib import Path
 
 from swb.engine.environment import ShadowverseEnv
@@ -63,12 +64,10 @@ class CardBugCheckpointImpactTests(unittest.TestCase):
             fix["commit"],
             "b6f1d95cd2336cc86772e717e5bd09440a8f38a7",
         )
-        self.assertEqual(
-            fix["current_rulebook_sha256"],
-            hash_rule_directory(
-                ShadowverseEnv.DEFAULT_RULE_DIRECTORY
-            ),
-        )
+        with historical_replay_assets() as data:
+            self.assertEqual(fix["current_rulebook_sha256"], hash_rule_directory(data / "rules"))
+        self.assertNotEqual(fix["current_rulebook_sha256"],
+                            hash_rule_directory(ShadowverseEnv.DEFAULT_RULE_DIRECTORY))
         self.assertIn("Python engine semantics", fix["compatibility_caveat"])
 
 

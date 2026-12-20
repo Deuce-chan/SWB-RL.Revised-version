@@ -176,7 +176,7 @@ def _build_token_audit(
               ON cl.card_id = c.card_id AND cl.language = 'zh-CN'
             JOIN card_types ct ON ct.id = c.type_id
             LEFT JOIN rule_support rs ON rs.card_id = c.card_id
-            WHERE c.card_set_id = 90000 OR cs.is_collectible = 0
+            WHERE c.card_set_id = 90000
             ORDER BY c.card_id
             """
         ).fetchall()
@@ -300,7 +300,7 @@ def _build_token_audit(
 
 def _render_markdown(report: dict) -> str:
     lines = [
-        "# Token / Non-Collectible Audit",
+        "# Token Audit",
         "",
         f"**Database**: `{report['generated_from']['database']}`",
         f"**Rules**: `{report['generated_from']['rules']}`",

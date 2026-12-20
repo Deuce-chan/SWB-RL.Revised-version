@@ -698,7 +698,9 @@ def build_report(
         "scope": {
             "card_count": len(cards),
             "collectible_card_count": sum(card.is_collectible for card in cards),
-            "generated_card_count": sum(not card.is_collectible for card in cards),
+            "generated_card_count": sum(card.card_set_id == 90000 for card in cards),
+            "rotated_card_count": sum(not card.is_collectible and card.card_set_id != 90000
+                                      for card in cards),
             "training_closure_card_count": len(closure_ids),
             "leader_area_limit": 5,
             "hand_limit": 9,
@@ -750,7 +752,7 @@ def render_markdown(report: Mapping[str, object]) -> str:
         "",
         f"- Cards: {scope['card_count']} "
         f"({scope['collectible_card_count']} collectible, "
-        f"{scope['generated_card_count']} generated)",
+        f"{scope['rotated_card_count']} rotated, {scope['generated_card_count']} generated)",
         f"- Training closure: {scope['training_closure_card_count']}",
         f"- Production source cards: {summary['production_source_card_count']}",
         f"- Synthetic demo sources: {summary['synthetic_demo_source_count']}",

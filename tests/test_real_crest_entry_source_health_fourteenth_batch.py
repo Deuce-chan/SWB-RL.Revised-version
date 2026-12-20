@@ -9,8 +9,8 @@ import unittest
 from contextlib import closing
 from dataclasses import replace
 
+from tests.archive_coverage import archive_coverage
 from scripts.report_rule_coverage import (
-    _build_coverage_report,
     _load_source_text_map,
     _source_text_sha256,
 )
@@ -233,9 +233,14 @@ class CrestEntrySourceHealthFourteenthBehaviorTests(unittest.TestCase):
         command = ActivateAmulet(0, source.entity_id)
         self.assertIn(command, engine.legal_commands())
         engine.apply(command)
+        # Ruling 0010: a targeted 策动 opens selection before the Act fires;
+        # nothing is committed until the target is confirmed.
+        self.assertIn(source, engine.players[0].board)
+        self.assertEqual(engine.players[0].mana, mana_before)
+        self.assertIsNotNone(engine.state.pending_choice)
+        _choose_entity(engine, ally.entity_id)
         self.assertNotIn(source, engine.players[0].board)
         self.assertEqual(engine.players[0].mana, mana_before - 1)
-        _choose_entity(engine, ally.entity_id)
         self.assertEqual((ally.attack, ally.health, ally.max_health), (3, 4, 4))
         _destroy_units(engine, ally)
         replacement = next(
@@ -726,15 +731,15 @@ class CrestEntrySourceHealthFourteenthAuditTests(unittest.TestCase):
                     self.assertEqual(len(raw["alt_modes"]), expected_modes[card_id])
 
     def test_all_five_cards_are_exact_with_clause_and_token_audits(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         self.assertEqual(report["rule_consistency_issues"], [])
         self.assertEqual(report["clause_audit_issues"], [])
         self.assertEqual(
             report["summary"]["coverage_counts"],
             {
-                "covered_exact": 735,
+                "covered_exact": 811,
                 "supported_missing_rule": 0,
-                "token_or_non_collectible": 91,
+                "token_or_non_collectible": 171,
             },
         )
         for card_id in CARD_IDS:
@@ -754,7 +759,7 @@ class CrestEntrySourceHealthFourteenthAuditTests(unittest.TestCase):
         token_audit = _build_token_audit("data/cards.sqlite3", "data/rules")
         self.assertEqual(
             token_audit["summary"]["categories"]["entry_behavior_complete"],
-            91,
+            95,
         )
 
 

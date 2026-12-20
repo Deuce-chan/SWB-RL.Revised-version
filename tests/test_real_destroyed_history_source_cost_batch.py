@@ -9,7 +9,7 @@ import unittest
 from contextlib import closing
 from dataclasses import replace
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook, Trigger, _parse_operation
 from swb.engine.commands import Choose, PlayCard
@@ -37,7 +37,7 @@ from tests.test_real_basic_existing_primitives_batch import (
 CARD_IDS = (10572310, 10871130, 10641310, 10643310, 10331110)
 SOURCE_HASHES = {
     10572310: "90f38f64b6590b99d9448c98b3de1cdebbf3731bc48188fe78fddb50f8f54320",
-    10871130: "a8589b276cd37c67a932fa83e59bce8e52ac1e881c3cf52be3d6ba604f696f33",
+    10871130: "6d137161330059f837e21cada1d31e7d9bcb091aa79be09d150d5e7b2362e886",
     10641310: "3cf5300d8a98aefc904c30935931fefbfef036ce7cf75ae47ec45ca57bfa4b5a",
     10643310: "b5b16fe0a41a9fc190225cf3eb339a8e6dc5fc730626f1f045e90b51d21b8955",
     10331110: "21be4108c58e1de2eb26ac4a94e07bbba30c2ff47c83a41b1b2065369162f894",
@@ -250,12 +250,19 @@ class RealDestroyedHistorySourceCostTests(unittest.TestCase):
         self.assertTrue(all(event.metadata["revealed"] is False for event in hidden_events))
         self.assertTrue(all(card.origin is CardOrigin.GENERATED for card in first_copies))
 
-    def test_revive_tuning_without_discard_candidate_still_copies_and_empty_history_uses_no_rng(self):
+    def test_revive_tuning_requires_discard_candidate_and_empty_history_uses_no_rng(self):
         engine = self.fresh(seed=19)
         engine._record_destroyed_follower(0, _card(995120), DeathCause.EFFECT_DESTROY)
         engine._record_destroyed_follower(0, _card(995121), DeathCause.COMBAT)
         source = _put_hand(engine, self.repository.get(10572310))
+        cmd = PlayCard(0, engine.players[0].hand.index(source))
+        self.assertNotIn(cmd, engine.legal_commands())
+        with self.assertRaises(IllegalCommand):
+            engine.apply(cmd)
+        self.assertEqual(engine.players[0].hand, [source])
+        victim = _put_hand(engine, _card(995122))
         engine.apply(PlayCard(0, engine.players[0].hand.index(source)))
+        _choose_entity(engine, victim.entity_id)
         self.assertEqual(
             {card.card_id for card in engine.players[0].hand},
             {995120, 995121},
@@ -513,7 +520,7 @@ class DestroyedHistorySourceCostDatabaseAuditTests(unittest.TestCase):
                     )
 
     def test_all_five_cards_have_exact_clause_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in CARD_IDS:
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]

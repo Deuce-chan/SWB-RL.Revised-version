@@ -1,0 +1,2680 @@
+{
+  "rules": [
+    {
+      "card_id": 10902110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "buff_unit",
+          "target": "own_unit",
+          "amount": 3,
+          "secondary_amount": 3,
+          "exclude_source": true,
+          "target_count": 2
+        }
+      ]
+    },
+    {
+      "card_id": 10911110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "draw",
+          "target": "own_leader",
+          "amount": 1,
+          "conditions": [
+            {
+              "type": "controller_combo_at_least",
+              "value": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10911120,
+      "trigger": "play",
+      "operations": []
+    },
+    {
+      "card_id": 10921120,
+      "trigger": "play",
+      "operations": []
+    },
+    {
+      "card_id": 10912120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "copy_to_hand",
+          "target": "random_enemy_hand",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 10912120,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "copy_to_hand",
+          "target": "random_enemy_hand",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 90021210,
+      "trigger": "play",
+      "operations": [],
+      "countdown": 7
+    },
+    {
+      "card_id": 90021210,
+      "coverage": "exact",
+      "trigger": "last_words",
+      "operations": [
+        {
+          "kind": "damage_leader",
+          "target": "enemy_leader",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "card_id": 10921110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90021210
+        }
+      ]
+    },
+    {
+      "card_id": 10921110,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "add_card",
+          "target": "own_leader",
+          "card_id": 90021330
+        }
+      ]
+    },
+    {
+      "card_id": 10922110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90021210
+        },
+        {
+          "kind": "add_card",
+          "target": "own_leader",
+          "card_id": 90021320
+        }
+      ]
+    },
+    {
+      "card_id": 10931310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "add_card",
+          "target": "own_leader",
+          "card_id": 10031320
+        },
+        {
+          "kind": "add_card",
+          "target": "own_leader",
+          "card_id": 10031320
+        },
+        {
+          "kind": "add_card",
+          "target": "own_leader",
+          "card_id": 10031320
+        }
+      ]
+    },
+    {
+      "card_id": 10932120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "redraw_hand",
+          "target": "own_leader"
+        }
+      ]
+    },
+    {
+      "card_id": 10934120,
+      "trigger": "play",
+      "operations": []
+    },
+    {
+      "card_id": 10941120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "evolve_unit",
+          "target": "self",
+          "conditions": [
+            {
+              "type": "controller_overflow"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10942120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "heal_leader",
+          "target": "own_leader",
+          "amount": 3
+        },
+        {
+          "kind": "restore_mana",
+          "target": "own_leader",
+          "amount": 3
+        }
+      ]
+    },
+    {
+      "card_id": 10942120,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "buff_unit",
+          "target": "own_unit",
+          "amount": 3,
+          "secondary_amount": 3,
+          "exclude_source": true
+        }
+      ]
+    },
+    {
+      "card_id": 10951110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "damage_leader",
+          "target": "all_leaders",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "card_id": 10952120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "destroy",
+          "target": "enemy_unit"
+        },
+        {
+          "kind": "damage_leader",
+          "target": "enemy_leader",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "card_id": 10953110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "all_enemy_units",
+          "amount": 3
+        },
+        {
+          "kind": "damage_leader",
+          "target": "all_leaders",
+          "amount": 3
+        }
+      ]
+    },
+    {
+      "card_id": 10953110,
+      "trigger": "super_evolve",
+      "operations": [
+        {
+          "kind": "draw",
+          "target": "own_leader",
+          "amount": 2
+        },
+        {
+          "kind": "damage_leader",
+          "target": "all_leaders",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 10961120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10961120
+        },
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10961120
+        }
+      ]
+    },
+    {
+      "card_id": 10971110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "enemy_unit",
+          "amount": 5,
+          "conditions": [
+            {
+              "type": "controller_deck_has_no_duplicates"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10971120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90071130
+        }
+      ]
+    },
+    {
+      "card_id": 10971120,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90071130
+        }
+      ]
+    },
+    {
+      "card_id": 10972110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "enemy_unit",
+          "amount": 4,
+          "conditions": [
+            {
+              "type": "controller_deck_has_no_duplicates"
+            }
+          ]
+        },
+        {
+          "kind": "heal_leader",
+          "target": "own_leader",
+          "amount": 4,
+          "conditions": [
+            {
+              "type": "controller_deck_has_no_duplicates"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10973110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "destroy",
+          "target": "enemy_unit"
+        },
+        {
+          "kind": "add_keyword",
+          "target": "self",
+          "keyword": "疾驰",
+          "conditions": [
+            {
+              "type": "controller_deck_has_no_duplicates"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10911210,
+      "trigger": "play",
+      "operations": []
+    },
+    {
+      "card_id": 10912110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "add_card",
+          "target": "own_leader",
+          "card_id": 90011110,
+          "target_key": "fairy"
+        },
+        {
+          "kind": "add_keyword",
+          "target": "previous_target",
+          "target_key": "fairy",
+          "keyword": "必杀",
+          "conditions": [
+            {
+              "type": "controller_combo_at_least",
+              "value": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10913110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "draw",
+          "target": "own_leader",
+          "amount": 2,
+          "conditions": [
+            {
+              "type": "controller_combo_at_least",
+              "value": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10913110,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "select_targets",
+          "target": "own_unit",
+          "target_key": "ally",
+          "exclude_source": true
+        },
+        {
+          "kind": "buff_unit",
+          "target": "previous_target",
+          "amount": 1,
+          "target_key": "ally",
+          "secondary_amount": 1
+        },
+        {
+          "kind": "add_keyword",
+          "target": "previous_target",
+          "target_key": "ally",
+          "keyword": "突进"
+        }
+      ]
+    },
+    {
+      "card_id": 10913310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "destroy",
+          "target": "enemy_unit",
+          "requires_target": true
+        },
+        {
+          "kind": "draw",
+          "target": "own_leader",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 10914110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "conditional",
+          "target": "own_leader",
+          "conditions": [
+            {
+              "type": "controller_combo_at_least",
+              "value": 3
+            }
+          ],
+          "then": [
+            {
+              "kind": "damage_unit",
+              "target": "all_enemy_units",
+              "amount": 4
+            }
+          ],
+          "else": [
+            {
+              "kind": "damage_unit",
+              "target": "enemy_unit",
+              "amount": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10914110,
+      "trigger": "super_evolve",
+      "operations": [
+        {
+          "kind": "add_keyword",
+          "target": "self",
+          "keyword": "疾驰"
+        }
+      ]
+    },
+    {
+      "card_id": 10921310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90021120,
+          "target_key": "steel1_0"
+        },
+        {
+          "kind": "add_keyword",
+          "target": "previous_target",
+          "target_key": "steel1_0",
+          "keyword": "守护"
+        }
+      ],
+      "play_modes": [
+        {
+          "id": "enhance_6",
+          "type": "enhance",
+          "cost": 6,
+          "replace_base_operations": true,
+          "operations": [
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 90021120,
+              "target_key": "steel5_0"
+            },
+            {
+              "kind": "add_keyword",
+              "target": "previous_target",
+              "target_key": "steel5_0",
+              "keyword": "守护"
+            },
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 90021120,
+              "target_key": "steel5_1"
+            },
+            {
+              "kind": "add_keyword",
+              "target": "previous_target",
+              "target_key": "steel5_1",
+              "keyword": "守护"
+            },
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 90021120,
+              "target_key": "steel5_2"
+            },
+            {
+              "kind": "add_keyword",
+              "target": "previous_target",
+              "target_key": "steel5_2",
+              "keyword": "守护"
+            },
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 90021120,
+              "target_key": "steel5_3"
+            },
+            {
+              "kind": "add_keyword",
+              "target": "previous_target",
+              "target_key": "steel5_3",
+              "keyword": "守护"
+            },
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 90021120,
+              "target_key": "steel5_4"
+            },
+            {
+              "kind": "add_keyword",
+              "target": "previous_target",
+              "target_key": "steel5_4",
+              "keyword": "守护"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10922310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "enemy_unit",
+          "amount": 5,
+          "requires_target": true
+        },
+        {
+          "kind": "conditional",
+          "target": "own_leader",
+          "conditions": [
+            {
+              "type": "source_cost_equals",
+              "value": 3
+            }
+          ],
+          "then": [
+            {
+              "kind": "add_card",
+              "target": "own_leader",
+              "card_id": 10922310,
+              "target_key": "copy"
+            },
+            {
+              "kind": "change_cost",
+              "target": "previous_target",
+              "amount": 2,
+              "target_key": "copy",
+              "mode": "subtract"
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "card_id": 10923310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90021210
+        },
+        {
+          "kind": "damage_unit",
+          "target": "all_enemy_units",
+          "amount": 2
+        }
+      ],
+      "play_modes": [
+        {
+          "id": "enhance_6",
+          "type": "enhance",
+          "cost": 6,
+          "replace_base_operations": true,
+          "operations": [
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 90021210
+            },
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 90021210
+            },
+            {
+              "kind": "damage_unit",
+              "target": "all_enemy_units",
+              "amount": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10924110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90021210
+        },
+        {
+          "kind": "reduce_countdown",
+          "target": "all_own_amulets",
+          "amount": 5,
+          "target_card_id_filter": 90021210
+        }
+      ]
+    },
+    {
+      "card_id": 10924120,
+      "trigger": "play",
+      "operations": []
+    },
+    {
+      "card_id": 10931110,
+      "trigger": "play",
+      "operations": []
+    },
+    {
+      "card_id": 10932310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10931110,
+          "target_key": "sample"
+        },
+        {
+          "kind": "buff_unit",
+          "target": "previous_target",
+          "amount": 1,
+          "target_key": "sample",
+          "secondary_amount": 0
+        },
+        {
+          "kind": "add_card",
+          "target": "own_leader",
+          "card_id": 10931110,
+          "target_key": "copy"
+        },
+        {
+          "kind": "buff_hand_card",
+          "target": "previous_target",
+          "amount": 1,
+          "target_key": "copy",
+          "secondary_amount": 0
+        }
+      ]
+    },
+    {
+      "card_id": 10933310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10931110
+        },
+        {
+          "kind": "damage_unit",
+          "target": "random_enemy_unit",
+          "amount": 7
+        },
+        {
+          "kind": "damage_unit",
+          "target": "random_enemy_unit",
+          "amount": 7
+        }
+      ]
+    },
+    {
+      "card_id": 10952310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "random_enemy_unit",
+          "amount": 3
+        },
+        {
+          "kind": "damage_leader",
+          "target": "all_leaders",
+          "amount": 1
+        }
+      ],
+      "play_modes": [
+        {
+          "id": "enhance_4",
+          "type": "enhance",
+          "cost": 4,
+          "replace_base_operations": true,
+          "operations": [
+            {
+              "kind": "damage_unit",
+              "target": "random_enemy_unit",
+              "amount": 3
+            },
+            {
+              "kind": "damage_leader",
+              "target": "all_leaders",
+              "amount": 1
+            },
+            {
+              "kind": "damage_unit",
+              "target": "random_enemy_unit",
+              "amount": 3
+            },
+            {
+              "kind": "damage_leader",
+              "target": "all_leaders",
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10961110,
+      "trigger": "play",
+      "operations": []
+    },
+    {
+      "card_id": 10963110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "heal_leader",
+          "target": "own_leader",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "card_id": 10963110,
+      "trigger": "super_evolve",
+      "operations": [
+        {
+          "kind": "heal_leader",
+          "target": "own_leader",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "card_id": 10962110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "add_keyword",
+          "target": "self",
+          "keyword": "潜行",
+          "duration": "until_end_of_opponent_turn"
+        }
+      ]
+    },
+    {
+      "card_id": 10962110,
+      "trigger": "turn_end",
+      "operations": [
+        {
+          "kind": "heal_leader",
+          "target": "own_leader",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 10971310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "choose_one",
+          "target": "own_leader",
+          "options": [
+            {
+              "id": "first",
+              "label": "1",
+              "operations": [
+                {
+                  "kind": "damage_unit",
+                  "target": "all_enemy_units",
+                  "amount": 5
+                }
+              ]
+            },
+            {
+              "id": "second",
+              "label": "2",
+              "operations": [
+                {
+                  "kind": "summon",
+                  "target": "own_leader",
+                  "card_id": 90071150
+                },
+                {
+                  "kind": "summon",
+                  "target": "own_leader",
+                  "card_id": 90071150
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10973310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "conditional",
+          "target": "own_leader",
+          "conditions": [
+            {
+              "type": "controller_deck_has_no_duplicates"
+            }
+          ],
+          "then": [
+            {
+              "kind": "destroy",
+              "target": "all_enemy_units"
+            }
+          ],
+          "else": [
+            {
+              "kind": "destroy",
+              "target": "enemy_unit",
+              "requires_target": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10944120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "choose_one",
+          "target": "own_leader",
+          "options": [
+            {
+              "id": "first",
+              "label": "1",
+              "operations": [
+                {
+                  "kind": "draw",
+                  "target": "own_leader",
+                  "amount": 1
+                },
+                {
+                  "kind": "heal_leader",
+                  "target": "own_leader",
+                  "amount": 3
+                }
+              ]
+            },
+            {
+              "id": "second",
+              "label": "2",
+              "operations": [
+                {
+                  "kind": "buff_unit",
+                  "target": "all_enemy_units",
+                  "amount": 0,
+                  "secondary_amount": -4
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10944120,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "choose_one",
+          "target": "own_leader",
+          "options": [
+            {
+              "id": "first",
+              "label": "1",
+              "operations": [
+                {
+                  "kind": "draw",
+                  "target": "own_leader",
+                  "amount": 1
+                },
+                {
+                  "kind": "heal_leader",
+                  "target": "own_leader",
+                  "amount": 3
+                }
+              ]
+            },
+            {
+              "id": "second",
+              "label": "2",
+              "operations": [
+                {
+                  "kind": "buff_unit",
+                  "target": "all_enemy_units",
+                  "amount": 0,
+                  "secondary_amount": -4
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10912310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "conditional",
+          "target": "own_leader",
+          "conditions": [
+            {
+              "type": "controller_combo_at_least",
+              "value": 3
+            }
+          ],
+          "then": [
+            {
+              "kind": "damage_unit",
+              "target": "random_enemy_unit",
+              "amount": 4
+            },
+            {
+              "kind": "add_card",
+              "target": "own_leader",
+              "card_id": 90011310
+            },
+            {
+              "kind": "add_card",
+              "target": "own_leader",
+              "card_id": 90011110
+            }
+          ],
+          "else": [
+            {
+              "kind": "choose_one",
+              "target": "own_leader",
+              "options": [
+                {
+                  "id": "first",
+                  "label": "1",
+                  "operations": [
+                    {
+                      "kind": "damage_unit",
+                      "target": "random_enemy_unit",
+                      "amount": 4
+                    }
+                  ]
+                },
+                {
+                  "id": "second",
+                  "label": "2",
+                  "operations": [
+                    {
+                      "kind": "add_card",
+                      "target": "own_leader",
+                      "card_id": 90011310
+                    },
+                    {
+                      "kind": "add_card",
+                      "target": "own_leader",
+                      "card_id": 90011110
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10914120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "enemy_unit",
+          "amount": 4
+        }
+      ]
+    },
+    {
+      "card_id": 10914120,
+      "trigger": "last_words",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10914120
+        }
+      ]
+    },
+    {
+      "card_id": 10922120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90021120
+        },
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90021120
+        }
+      ],
+      "play_modes": [
+        {
+          "id": "enhance_7",
+          "type": "enhance",
+          "cost": 7,
+          "replace_base_operations": true,
+          "operations": [
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 90021120,
+              "target_key": "spawn2_0"
+            },
+            {
+              "kind": "buff_unit",
+              "target": "previous_target",
+              "amount": 3,
+              "target_key": "spawn2_0",
+              "secondary_amount": 0
+            },
+            {
+              "kind": "add_keyword",
+              "target": "previous_target",
+              "target_key": "spawn2_0",
+              "keyword": "突进"
+            },
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 90021120,
+              "target_key": "spawn2_1"
+            },
+            {
+              "kind": "buff_unit",
+              "target": "previous_target",
+              "amount": 3,
+              "target_key": "spawn2_1",
+              "secondary_amount": 0
+            },
+            {
+              "kind": "add_keyword",
+              "target": "previous_target",
+              "target_key": "spawn2_1",
+              "keyword": "突进"
+            },
+            {
+              "kind": "buff_unit",
+              "target": "self",
+              "amount": 3,
+              "secondary_amount": 0
+            },
+            {
+              "kind": "add_keyword",
+              "target": "self",
+              "keyword": "突进"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10923110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "enemy_unit",
+          "amount": 3
+        },
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90021210
+        }
+      ]
+    },
+    {
+      "card_id": 10923110,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "enemy_unit",
+          "amount": 3
+        },
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90021210
+        }
+      ]
+    },
+    {
+      "card_id": 10923110,
+      "trigger": "super_evolve",
+      "operations": [
+        {
+          "kind": "add_card",
+          "target": "own_leader",
+          "card_id": 90021310,
+          "target_key": "gold90021310"
+        },
+        {
+          "kind": "change_cost",
+          "target": "previous_target",
+          "amount": 0,
+          "target_key": "gold90021310",
+          "mode": "set"
+        },
+        {
+          "kind": "add_card",
+          "target": "own_leader",
+          "card_id": 90021340,
+          "target_key": "gold90021340"
+        },
+        {
+          "kind": "change_cost",
+          "target": "previous_target",
+          "amount": 0,
+          "target_key": "gold90021340",
+          "mode": "set"
+        }
+      ]
+    },
+    {
+      "card_id": 10931120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "enemy_unit",
+          "amount": 7
+        },
+        {
+          "kind": "damage_leader",
+          "target": "enemy_leader",
+          "amount": 4
+        }
+      ]
+    },
+    {
+      "card_id": 10931120,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "spellboost_hand",
+          "target": "own_hand",
+          "amount": 4,
+          "hand_filter": {
+            "keyword": "魔力增幅"
+          }
+        }
+      ]
+    },
+    {
+      "card_id": 10932110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10931110
+        },
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10931110
+        }
+      ],
+      "play_modes": [
+        {
+          "id": "enhance_8",
+          "type": "enhance",
+          "cost": 8,
+          "replace_base_operations": true,
+          "operations": [
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 10931110,
+              "target_key": "spawn3_0"
+            },
+            {
+              "kind": "add_keyword",
+              "target": "previous_target",
+              "target_key": "spawn3_0",
+              "keyword": "守护"
+            },
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 10931110,
+              "target_key": "spawn3_1"
+            },
+            {
+              "kind": "add_keyword",
+              "target": "previous_target",
+              "target_key": "spawn3_1",
+              "keyword": "守护"
+            },
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 10931110,
+              "target_key": "spawn3_2"
+            },
+            {
+              "kind": "add_keyword",
+              "target": "previous_target",
+              "target_key": "spawn3_2",
+              "keyword": "守护"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10932110,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "add_keyword",
+          "target": "own_unit",
+          "keyword": "必杀",
+          "target_card_id_filter": 10931110
+        }
+      ]
+    },
+    {
+      "card_id": 10941310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90041110
+        }
+      ],
+      "play_modes": [
+        {
+          "id": "enhance_3",
+          "type": "enhance",
+          "cost": 3,
+          "operations": [
+            {
+              "kind": "damage_unit",
+              "target": "random_enemy_unit",
+              "amount": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10942310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "discard",
+          "target": "own_hand",
+          "target_count": 2,
+          "requires_target": true,
+          "requires_full_target_count": true
+        },
+        {
+          "kind": "damage_unit",
+          "target": "random_enemy_unit",
+          "amount": 3
+        },
+        {
+          "kind": "damage_leader",
+          "target": "enemy_leader",
+          "amount": 3
+        }
+      ]
+    },
+    {
+      "card_id": 10951120,
+      "trigger": "last_words",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10951120,
+          "target_key": "lieutenant"
+        },
+        {
+          "kind": "buff_unit",
+          "target": "previous_target",
+          "amount": 1,
+          "target_key": "lieutenant",
+          "secondary_amount": 0
+        },
+        {
+          "kind": "add_keyword",
+          "target": "previous_target",
+          "target_key": "lieutenant",
+          "keyword": "突进"
+        },
+        {
+          "kind": "remove_last_words",
+          "target": "previous_target",
+          "target_key": "lieutenant"
+        }
+      ]
+    },
+    {
+      "card_id": 10951310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90051130
+        },
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90051140
+        }
+      ]
+    },
+    {
+      "card_id": 10952110,
+      "trigger": "play",
+      "operations": [],
+      "play_modes": [
+        {
+          "id": "crystallize_2",
+          "type": "crystallize",
+          "cost": 2,
+          "resulting_card_type": "护符",
+          "countdown": 4,
+          "operations": []
+        }
+      ]
+    },
+    {
+      "card_id": 10952110,
+      "trigger": "last_words",
+      "operations": [
+        {
+          "kind": "conditional",
+          "target": "own_leader",
+          "conditions": [
+            {
+              "type": "source_card_type_is",
+              "card_type": "护符"
+            }
+          ],
+          "then": [
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 10952110
+            }
+          ],
+          "else": [
+            {
+              "kind": "destroy",
+              "target": "random_enemy_unit"
+            },
+            {
+              "kind": "heal_leader",
+              "target": "own_leader",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10962120,
+      "trigger": "play",
+      "operations": [],
+      "play_modes": [
+        {
+          "id": "crystallize_1",
+          "type": "crystallize",
+          "cost": 1,
+          "resulting_card_type": "护符",
+          "countdown": 3,
+          "operations": []
+        }
+      ]
+    },
+    {
+      "card_id": 10962120,
+      "trigger": "last_words",
+      "operations": [
+        {
+          "kind": "conditional",
+          "target": "own_leader",
+          "conditions": [
+            {
+              "type": "source_card_type_is",
+              "card_type": "护符"
+            }
+          ],
+          "then": [
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 10962120
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "card_id": 10962120,
+      "trigger": "activate",
+      "operations": [
+        {
+          "kind": "reduce_countdown",
+          "target": "self",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 10954120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "choose_one",
+          "target": "own_leader",
+          "options": [
+            {
+              "id": "first",
+              "label": "1",
+              "operations": [
+                {
+                  "kind": "add_keyword",
+                  "target": "self",
+                  "keyword": "疾驰"
+                },
+                {
+                  "kind": "damage_leader",
+                  "target": "own_leader",
+                  "amount": 2
+                }
+              ]
+            },
+            {
+              "id": "second",
+              "label": "2",
+              "operations": [
+                {
+                  "kind": "add_keyword",
+                  "target": "self",
+                  "keyword": "守护"
+                },
+                {
+                  "kind": "damage_unit",
+                  "target": "all_enemy_units",
+                  "amount": 8
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10961210,
+      "trigger": "play",
+      "operations": [],
+      "countdown": 3
+    },
+    {
+      "card_id": 10961210,
+      "trigger": "last_words",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90061120
+        },
+        {
+          "kind": "damage_unit",
+          "target": "random_enemy_unit",
+          "amount": 4
+        }
+      ]
+    },
+    {
+      "card_id": 10961210,
+      "trigger": "activate",
+      "operations": [
+        {
+          "kind": "reduce_countdown",
+          "target": "self",
+          "amount": 3
+        }
+      ]
+    },
+    {
+      "card_id": 10962310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "conditional",
+          "target": "own_leader",
+          "conditions": [
+            {
+              "type": "controller_board_has",
+              "cost_min": 6
+            }
+          ],
+          "then": [
+            {
+              "kind": "damage_unit",
+              "target": "random_enemy_unit",
+              "amount": 3
+            },
+            {
+              "kind": "heal_leader",
+              "target": "own_leader",
+              "amount": 2
+            }
+          ],
+          "else": [
+            {
+              "kind": "choose_one",
+              "target": "own_leader",
+              "options": [
+                {
+                  "id": "first",
+                  "label": "1",
+                  "operations": [
+                    {
+                      "kind": "damage_unit",
+                      "target": "random_enemy_unit",
+                      "amount": 3
+                    }
+                  ]
+                },
+                {
+                  "id": "second",
+                  "label": "2",
+                  "operations": [
+                    {
+                      "kind": "heal_leader",
+                      "target": "own_leader",
+                      "amount": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10963210,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "destroy",
+          "target": "all_units"
+        }
+      ]
+    },
+    {
+      "card_id": 10963210,
+      "trigger": "activate",
+      "operations": [
+        {
+          "kind": "destroy",
+          "target": "self"
+        },
+        {
+          "kind": "draw",
+          "target": "own_leader",
+          "amount": 1
+        },
+        {
+          "kind": "heal_leader",
+          "target": "own_leader",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 10972120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90071120
+        },
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90071110
+        }
+      ]
+    },
+    {
+      "card_id": 10974120,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90074150
+        }
+      ]
+    },
+    {
+      "card_id": 10974120,
+      "trigger": "super_evolve",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90074150
+        }
+      ]
+    },
+    {
+      "card_id": 90074150,
+      "coverage": "exact",
+      "trigger": "last_words",
+      "operations": [
+        {
+          "kind": "heal_leader",
+          "target": "own_leader",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "card_id": 10972310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "discard",
+          "target": "own_hand",
+          "requires_target": true
+        },
+        {
+          "kind": "draw_filtered",
+          "target": "own_leader",
+          "amount": 1,
+          "card_type_filter": "随从",
+          "class_id_filter": 7,
+          "deck_ability_filter": "毁灭"
+        },
+        {
+          "kind": "draw",
+          "target": "own_leader",
+          "amount": 2,
+          "conditions": [
+            {
+              "type": "controller_deck_has_no_duplicates"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10974110,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "draw_filtered",
+          "target": "own_leader",
+          "amount": 1,
+          "card_type_filter": "随从",
+          "class_id_filter": 7,
+          "deck_ability_filter": "毁灭"
+        },
+        {
+          "kind": "gain_emblem",
+          "target": "own_leader",
+          "emblem_id": "set09_74110",
+          "conditions": [
+            {
+              "type": "controller_deck_has_no_duplicates"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10964110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "destroy",
+          "target": "enemy_unit"
+        }
+      ]
+    },
+    {
+      "card_id": 10964110,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "gain_emblem",
+          "target": "own_leader",
+          "emblem_id": "set09_64110"
+        }
+      ]
+    },
+    {
+      "card_id": 10964120,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "destroy",
+          "target": "all_own_amulets"
+        }
+      ]
+    },
+    {
+      "card_id": 10933110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "draw",
+          "target": "own_leader",
+          "amount": 2
+        },
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10931110
+        }
+      ]
+    },
+    {
+      "card_id": 10933110,
+      "trigger": "super_evolve",
+      "operations": [
+        {
+          "kind": "add_keyword",
+          "target": "own_unit",
+          "keyword": "虹吸",
+          "target_card_id_filter": 10931110,
+          "conditions": [
+            {
+              "type": "source_fusion_count_at_least",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10953310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "grant_last_words",
+          "target": "own_unit",
+          "requires_target": true,
+          "operations": [
+            {
+              "kind": "summon_copy",
+              "target": "self"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10954110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "reanimate",
+          "target": "own_leader",
+          "amount": 2
+        },
+        {
+          "kind": "reanimate",
+          "target": "own_leader",
+          "amount": 2
+        },
+        {
+          "kind": "reanimate",
+          "target": "own_leader",
+          "amount": 2
+        },
+        {
+          "kind": "damage_unit",
+          "target": "all_enemy_units",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "card_id": 10954110,
+      "trigger": "super_evolve",
+      "operations": [
+        {
+          "kind": "gain_emblem",
+          "target": "own_leader",
+          "emblem_id": "set09_54110"
+        }
+      ]
+    },
+    {
+      "card_id": 10941110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "add_keyword",
+          "target": "self",
+          "keyword": "疾驰",
+          "conditions": [
+            {
+              "type": "attacked_leader_last_turn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10944110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "add_keyword",
+          "target": "self",
+          "keyword": "疾驰",
+          "conditions": [
+            {
+              "type": "attacked_leader_last_turn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10941110,
+      "trigger": "last_words",
+      "operations": [
+        {
+          "kind": "add_card",
+          "target": "own_leader",
+          "card_id": 10941110,
+          "target_key": "thief"
+        },
+        {
+          "kind": "remove_last_words",
+          "target": "previous_target",
+          "target_key": "thief"
+        }
+      ]
+    },
+    {
+      "card_id": 10942110,
+      "trigger": "attack",
+      "operations": [
+        {
+          "kind": "buff_unit",
+          "target": "self",
+          "amount": 1,
+          "secondary_amount": 0,
+          "duration": "until_end_of_turn",
+          "conditions": [
+            {
+              "type": "attacked_leader_last_turn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10943110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "conditional",
+          "target": "own_leader",
+          "conditions": [
+            {
+              "type": "attacked_leader_last_turn"
+            }
+          ],
+          "then": [
+            {
+              "kind": "damage_unit",
+              "target": "random_enemy_unit",
+              "amount": 4
+            },
+            {
+              "kind": "damage_unit",
+              "target": "random_enemy_unit",
+              "amount": 4
+            }
+          ],
+          "else": [
+            {
+              "kind": "damage_unit",
+              "target": "random_enemy_unit",
+              "amount": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10943110,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10943110
+        }
+      ]
+    },
+    {
+      "card_id": 10943310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "conditional",
+          "target": "own_leader",
+          "conditions": [
+            {
+              "type": "attacked_leader_last_turn"
+            }
+          ],
+          "then": [
+            {
+              "kind": "distribute_damage",
+              "target": "all_enemy_units",
+              "amount": 6
+            }
+          ],
+          "else": [
+            {
+              "kind": "distribute_damage",
+              "target": "all_enemy_units",
+              "amount": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10901110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "enemy_unit",
+          "amount": 6,
+          "target_key": "victim"
+        },
+        {
+          "kind": "damage_unit",
+          "target": "random_enemy_unit",
+          "amount": 2,
+          "exclude_bound_key": "victim"
+        }
+      ]
+    },
+    {
+      "card_id": 10901110,
+      "trigger": "play",
+      "operations": [],
+      "play_modes": [
+        {
+          "type": "accelerate",
+          "id": "accelerate_1",
+          "cost": 1,
+          "operations": [
+            {
+              "kind": "damage_unit",
+              "target": "random_enemy_unit",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10901310,
+      "trigger": "play",
+      "operations": [
+        {
+          "kind": "shuffle_highest_destroyed",
+          "target": "own_leader"
+        },
+        {
+          "kind": "draw",
+          "target": "own_leader",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 10903110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "add_card",
+          "target": "own_leader",
+          "card_id": 10901110
+        },
+        {
+          "kind": "damage_unit",
+          "target": "random_enemy_unit",
+          "amount": {
+            "type": "controller_hand_count",
+            "filter": {
+              "class_id": 0
+            }
+          },
+          "target_count": 2
+        }
+      ]
+    },
+    {
+      "card_id": 10903110,
+      "trigger": "evolve",
+      "operations": [
+        {
+          "kind": "restore_mana",
+          "target": "own_leader",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 10903210,
+      "trigger": "turn_end",
+      "operations": [
+        {
+          "kind": "destroy",
+          "target": "self",
+          "conditions": [
+            {
+              "type": "played_cost_range",
+              "value": 8
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10903210,
+      "trigger": "last_words",
+      "operations": [
+        {
+          "kind": "summon_distinct_destroyed",
+          "target": "own_leader",
+          "amount": 4
+        },
+        {
+          "kind": "buff_unit",
+          "target": "all_own_units",
+          "amount": 3,
+          "secondary_amount": 3
+        }
+      ]
+    },
+    {
+      "card_id": 10904110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "enemy_unit",
+          "amount": 9
+        }
+      ]
+    },
+    {
+      "card_id": 10934110,
+      "trigger": "fanfare",
+      "operations": [
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10931110
+        },
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 10931110
+        }
+      ]
+    },
+    {
+      "card_id": 10934110,
+      "trigger": "super_evolve",
+      "operations": [
+        {
+          "kind": "gain_emblem",
+          "target": "own_leader",
+          "emblem_id": "set09_34110"
+        }
+      ]
+    }
+  ],
+  "listeners": [
+    {
+      "card_id": 90021210,
+      "zone": "board",
+      "event": "card_played",
+      "event_scope": "owner_event",
+      "source_relation": "other",
+      "event_filter": {
+        "card_type": "法术"
+      },
+      "operations": [
+        {
+          "kind": "reduce_countdown",
+          "target": "self",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 10911210,
+      "zone": "board",
+      "event": "follower_summoned",
+      "event_scope": "opponent_event",
+      "operations": [
+        {
+          "kind": "destroy",
+          "target": "event_source"
+        },
+        {
+          "kind": "destroy",
+          "target": "self"
+        }
+      ],
+      "source_relation": "any",
+      "event_filter": {
+        "card_type": "随从"
+      }
+    },
+    {
+      "card_id": 10913310,
+      "zone": "hand",
+      "event": "turn_ended",
+      "event_scope": "owner_event",
+      "operations": [
+        {
+          "kind": "change_cost",
+          "target": "self",
+          "amount": 1,
+          "mode": "subtract",
+          "conditions": [
+            {
+              "type": "controller_combo_at_least",
+              "value": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10931110,
+      "zone": "board",
+      "event": "follower_summoned",
+      "event_scope": "owner_event",
+      "operations": [
+        {
+          "kind": "buff_unit",
+          "target": "self",
+          "amount": 3,
+          "secondary_amount": 3,
+          "conditions": [
+            {
+              "type": "controller_entered_follower_count_at_least",
+              "value": 6,
+              "filter": {
+                "card_id": 10931110
+              }
+            }
+          ]
+        }
+      ],
+      "source_relation": "self"
+    },
+    {
+      "card_id": 10961110,
+      "zone": "board",
+      "event": "leader_healed",
+      "event_scope": "owner_event",
+      "operations": [
+        {
+          "kind": "evolve_unit",
+          "target": "self"
+        }
+      ],
+      "turn_scope": "owner_turn",
+      "source_relation": "any"
+    },
+    {
+      "card_id": 10963110,
+      "zone": "board",
+      "event": "leader_healed",
+      "event_scope": "owner_event",
+      "operations": [
+        {
+          "kind": "destroy",
+          "target": "random_enemy_unit"
+        }
+      ],
+      "turn_scope": "owner_turn",
+      "source_relation": "any"
+    },
+    {
+      "card_id": 10914120,
+      "zone": "hand",
+      "event": "card_played",
+      "event_scope": "owner_event",
+      "operations": [
+        {
+          "kind": "change_cost",
+          "target": "self",
+          "amount": 1,
+          "mode": "subtract",
+          "duration": "until_end_of_turn"
+        }
+      ],
+      "source_relation": "other"
+    },
+    {
+      "card_id": 10954120,
+      "zone": "hand",
+      "event": "turn_ended",
+      "event_scope": "owner_event",
+      "operations": [
+        {
+          "kind": "change_cost",
+          "target": "self",
+          "amount": 1,
+          "mode": "subtract",
+          "conditions": [
+            {
+              "type": "controller_health_at_most",
+              "value": 12
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "card_id": 10972120,
+      "zone": "board",
+      "event": "follower_summoned",
+      "event_scope": "owner_event",
+      "operations": [
+        {
+          "kind": "damage_leader",
+          "target": "enemy_leader",
+          "amount": 1
+        }
+      ],
+      "source_relation": "any",
+      "event_filter": {
+        "card_type": "随从",
+        "tribe_name": "人偶"
+      }
+    },
+    {
+      "card_id": 10974120,
+      "zone": "board",
+      "event": "follower_summoned",
+      "event_scope": "owner_event",
+      "operations": [
+        {
+          "kind": "destroy",
+          "target": "random_enemy_unit"
+        }
+      ],
+      "source_relation": "any",
+      "event_filter": {
+        "card_type": "随从",
+        "tribe_name": "创造物"
+      }
+    },
+    {
+      "card_id": 10964120,
+      "zone": "board",
+      "event": "amulet_destroyed",
+      "event_scope": "owner_event",
+      "operations": [
+        {
+          "kind": "damage_unit",
+          "target": "random_enemy_unit",
+          "amount": 3,
+          "target_count": 2,
+          "conditions": [
+            {
+              "type": "listener_activation_count_equals",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "kind": "heal_leader",
+          "target": "own_leader",
+          "amount": 2,
+          "conditions": [
+            {
+              "type": "listener_activation_count_equals",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90061110,
+          "conditions": [
+            {
+              "type": "listener_activation_count_equals",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "activation_cycle_length": 3
+    },
+    {
+      "card_id": 10934110,
+      "zone": "hand",
+      "event": "card_fused",
+      "event_scope": "owner_event",
+      "operations": [
+        {
+          "kind": "conditional",
+          "target": "own_leader",
+          "conditions": [
+            {
+              "type": "available_mana_at_least",
+              "value": 2
+            }
+          ],
+          "then": [
+            {
+              "kind": "spend_mana",
+              "target": "own_leader",
+              "amount": 2
+            },
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 10931110
+            }
+          ],
+          "else": []
+        }
+      ],
+      "source_relation": "self"
+    }
+  ],
+  "passives": [
+    {
+      "card_id": 10934120,
+      "kind": "spellboost_cost_reduction",
+      "amount": 1
+    },
+    {
+      "card_id": 10973110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "疾驰"
+    },
+    {
+      "card_id": 10912110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "必杀"
+    },
+    {
+      "card_id": 10913110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "突进"
+    },
+    {
+      "card_id": 10914110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "疾驰"
+    },
+    {
+      "card_id": 10924120,
+      "kind": "attacks_per_turn",
+      "amount": 3
+    },
+    {
+      "card_id": 10962110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "潜行"
+    },
+    {
+      "card_id": 10922120,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "突进"
+    },
+    {
+      "card_id": 10932110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "守护"
+    },
+    {
+      "card_id": 10932110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "毁灭"
+    },
+    {
+      "card_id": 10951120,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "突进"
+    },
+    {
+      "card_id": 10954120,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "守护"
+    },
+    {
+      "card_id": 10954120,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "疾驰"
+    },
+    {
+      "card_id": 10933110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "虹吸"
+    },
+    {
+      "card_id": 10941110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "疾驰"
+    },
+    {
+      "card_id": 10944110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "疾驰"
+    },
+    {
+      "card_id": 10944110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "守护"
+    },
+    {
+      "card_id": 10944110,
+      "kind": "ignores_ward"
+    },
+    {
+      "card_id": 10934110,
+      "kind": "non_intrinsic_keyword",
+      "keyword": "疾驰"
+    }
+  ],
+  "activations": [
+    {
+      "card_id": 10962120,
+      "cost": 1
+    },
+    {
+      "card_id": 10961210,
+      "cost": 3
+    },
+    {
+      "card_id": 10963210,
+      "cost": 1
+    }
+  ],
+  "emblems": [
+    {
+      "id": "set09_74110",
+      "source_card_id": 10974110,
+      "stacking": "ignore",
+      "triggers": [
+        {
+          "trigger": "card_played",
+          "operations": [
+            {
+              "kind": "evolve_unit",
+              "target": "event_source"
+            }
+          ],
+          "once_per_turn": true,
+          "event_scope": "owner_event",
+          "turn_scope": "owner_turn",
+          "event_filter": {
+            "card_type": "随从"
+          }
+        }
+      ]
+    },
+    {
+      "id": "set09_64110",
+      "source_card_id": 10964110,
+      "stacking": "ignore",
+      "triggers": [
+        {
+          "trigger": "turn_end",
+          "operations": [
+            {
+              "kind": "damage_leader",
+              "target": "enemy_leader",
+              "amount": 1
+            },
+            {
+              "kind": "heal_leader",
+              "target": "own_leader",
+              "amount": 1
+            }
+          ],
+          "conditions": [
+            {
+              "type": "controller_board_has",
+              "cost_min": 6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "set09_54110",
+      "source_card_id": 10954110,
+      "stacking": "ignore",
+      "triggers": [
+        {
+          "trigger": "turn_end",
+          "operations": [
+            {
+              "kind": "destroy",
+              "target": "random_own_board",
+              "target_keyword_filter": "谢幕曲"
+            },
+            {
+              "kind": "destroy",
+              "target": "random_enemy_unit"
+            }
+          ],
+          "conditions": [
+            {
+              "type": "controller_board_has",
+              "keyword_filter": "谢幕曲"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "set09_34110",
+      "source_card_id": 10934110,
+      "stacking": "ignore",
+      "triggers": [
+        {
+          "trigger": "follower_summoned",
+          "operations": [
+            {
+              "kind": "add_keyword",
+              "target": "event_source",
+              "keyword": "疾驰"
+            }
+          ],
+          "event_scope": "owner_event",
+          "turn_scope": "owner_turn",
+          "once_per_turn": true,
+          "event_filter": {
+            "card_id": 10931110
+          }
+        }
+      ]
+    }
+  ],
+  "fusions": [
+    {
+      "card_id": 10933110,
+      "material_filter": {}
+    },
+    {
+      "card_id": 10934110,
+      "material_filter": {}
+    }
+  ],
+  "invocations": [
+    {
+      "card_id": 10904110,
+      "trigger": "turn_end",
+      "conditions": [
+        {
+          "type": "played_cost_range",
+          "value": 8
+        }
+      ]
+    }
+  ]
+}

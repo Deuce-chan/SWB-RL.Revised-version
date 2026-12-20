@@ -25,7 +25,6 @@ from swb.rl.policy import (
 )
 from swb.rl.opponents import OpponentEpisodeScheduler, OpponentPool
 from swb.rl.fixed_decks import (
-    OFFICIAL_QR_EVOLVE_HAVEN,
     get_fixed_training_deck,
 )
 from swb.rl.runtime import WorkerAssetsSnapshot
@@ -33,8 +32,8 @@ from swb.rl.runtime import WorkerAssetsSnapshot
 
 DATABASE = Path("data/cards.sqlite3")
 SPECIALIST_OPPONENT_DECKS = (
-    "international_qr_forest_20260728",
-    "international_qr_sword_20260728",
+    "rotation_1218_class_1",
+    "rotation_1218_class_2",
 )
 
 
@@ -48,13 +47,13 @@ class MaskedPolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "match_setup"):
             PPOConfig(match_setup="unknown")
         with self.assertRaisesRegex(ValueError, "requires training_class_ids"):
-            PPOConfig(training_deck=OFFICIAL_QR_EVOLVE_HAVEN)
+            PPOConfig(training_deck="rotation_1218_class_6")
         with self.assertRaisesRegex(ValueError, "requires one fixed"):
             PPOConfig(opponent_decks=SPECIALIST_OPPONENT_DECKS)
         with self.assertRaisesRegex(ValueError, "must not contain duplicates"):
             PPOConfig(
                 training_class_ids=(6,),
-                training_deck=OFFICIAL_QR_EVOLVE_HAVEN,
+                training_deck="rotation_1218_class_6",
                 opponent_decks=(
                     SPECIALIST_OPPONENT_DECKS[0],
                     SPECIALIST_OPPONENT_DECKS[0],
@@ -338,10 +337,10 @@ class PPOTrainerTests(unittest.TestCase):
                 hidden_size=16,
                 max_agent_steps_per_episode=8,
                 training_class_ids=(6,),
-                training_deck=OFFICIAL_QR_EVOLVE_HAVEN,
+                training_deck="rotation_1218_class_6",
             ),
         )
-        recipe = get_fixed_training_deck(OFFICIAL_QR_EVOLVE_HAVEN)
+        recipe = get_fixed_training_deck("rotation_1218_class_6")
         expected = Counter(recipe.card_ids)
         self.assertEqual(trainer.env._core.player_classes, (6, 6))
         for deck in trainer.env._core.deck_lists:
@@ -349,7 +348,7 @@ class PPOTrainerTests(unittest.TestCase):
         assignment = trainer.opponent_assignments[-1]
         self.assertEqual(
             assignment["training_deck"],
-            OFFICIAL_QR_EVOLVE_HAVEN,
+            "rotation_1218_class_6",
         )
         records, _, _ = trainer.collect_rollout()
         self.assertEqual(len(records), 8)
@@ -370,7 +369,7 @@ class PPOTrainerTests(unittest.TestCase):
                 hidden_size=16,
                 max_agent_steps_per_episode=8,
                 training_class_ids=(6,),
-                training_deck=OFFICIAL_QR_EVOLVE_HAVEN,
+                training_deck="rotation_1218_class_6",
                 opponent_decks=SPECIALIST_OPPONENT_DECKS,
             ),
         )
@@ -501,7 +500,7 @@ class PPOTrainerTests(unittest.TestCase):
                 profile_central_timing=True,
                 profile_learner_timing=True,
                 training_class_ids=(6,),
-                training_deck=OFFICIAL_QR_EVOLVE_HAVEN,
+                training_deck="rotation_1218_class_6",
             ),
         )
         try:
@@ -929,7 +928,7 @@ class PPOTrainerTests(unittest.TestCase):
             feedforward_dim=64,
             max_agent_steps_per_episode=8,
             training_class_ids=(6,),
-            training_deck=OFFICIAL_QR_EVOLVE_HAVEN,
+            training_deck="rotation_1218_class_6",
         )
         trainers = [
             PPOTrainer(
@@ -1204,7 +1203,7 @@ class PPOTrainerTests(unittest.TestCase):
                     max_agent_steps_per_episode=8,
                     observation_version="v4.1",
                     training_class_ids=(6,),
-                    training_deck=OFFICIAL_QR_EVOLVE_HAVEN,
+                    training_deck="rotation_1218_class_6",
                     profile_ipc_timing=profile_ipc_timing,
                     profile_central_timing=profile_central_timing,
                 ),
@@ -1296,7 +1295,7 @@ class PPOTrainerTests(unittest.TestCase):
                     max_agent_steps_per_episode=8,
                     profile_central_timing=profile_central_timing,
                     training_class_ids=(6,),
-                    training_deck=OFFICIAL_QR_EVOLVE_HAVEN,
+                    training_deck="rotation_1218_class_6",
                 ),
             )
             try:

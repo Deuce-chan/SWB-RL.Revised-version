@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Union
 
 if TYPE_CHECKING:
     from swb.db.repository import CardDefinition
+    from swb.engine.events import GameEvent
     from swb.engine.state import FusionMaterial
 
 
@@ -63,12 +64,17 @@ class ConditionType(str, Enum):
     CONTROLLER_FOLLOWER_ATTACKS_THIS_TURN_AT_MOST = (
         "controller_follower_attacks_this_turn_at_most"
     )
+    AMULET_ACTED_THIS_TURN = "amulet_acted_this_turn"
+    EVIDENCE_ACTED_THIS_TURN = "evidence_acted_this_turn"
+    CONTROLLER_EVIDENCE_AT_LEAST = "controller_evidence_at_least"
     CONTROLLER_EARTH_SIGILS_AT_LEAST = "controller_earth_sigils_at_least"
     OPPONENT_EARTH_SIGILS_AT_LEAST = "opponent_earth_sigils_at_least"
     CONTROLLER_EVOLUTIONS_THIS_MATCH_AT_LEAST = "controller_evolutions_this_match_at_least"
     OPPONENT_EVOLUTIONS_THIS_MATCH_AT_LEAST = "opponent_evolutions_this_match_at_least"
     CONTROLLER_SUPER_EVOLUTION_UNLOCKED = "controller_super_evolution_unlocked"
     OPPONENT_SUPER_EVOLUTION_UNLOCKED = "opponent_super_evolution_unlocked"
+    SOURCE_ATTACK_BELOW_HEALTH = "source_attack_below_health"
+    SOURCE_ATTACK_ABOVE_HEALTH = "source_attack_above_health"
     SOURCE_FUSION_COUNT_AT_LEAST = "source_fusion_count_at_least"
     SOURCE_SPELLBOOST_COUNT_AT_LEAST = "source_spellboost_count_at_least"
     SOURCE_COST_EQUALS = "source_cost_equals"
@@ -82,7 +88,12 @@ class ConditionType(str, Enum):
     BOARD_HAS_OTHER_CARD_WITH_EVENT_SOURCE_BASE_COST = (
         "board_has_other_card_with_event_source_base_cost"
     )
+    EMBLEM_ACTIVATION_ODD = "emblem_activation_odd"
+    EMBLEM_ACTIVATION_EQUALS = "emblem_activation_equals"
     LISTENER_ACTIVATION_COUNT_EQUALS = "listener_activation_count_equals"
+    AVAILABLE_MANA_AT_LEAST = "available_mana_at_least"
+    ATTACKED_LEADER_LAST_TURN = "attacked_leader_last_turn"
+    PLAYED_COST_RANGE = "played_cost_range"
 
 
 class ExprType(str, Enum):
@@ -119,6 +130,10 @@ class ExprType(str, Enum):
     OPPONENT_OVERFLOW = "opponent_overflow"
     CONTROLLER_COMBO = "controller_combo"
     OPPONENT_COMBO = "opponent_combo"
+    EVIDENCE_ACTED = "evidence_acted"
+    CONTROLLER_EVIDENCE = "controller_evidence"
+    HALF_OPPONENT_MAX_HEALTH_ROUNDED_UP = "half_opponent_max_health_rounded_up"
+    OPPONENT_MISSING_HEALTH = "opponent_missing_health"
     CONTROLLER_EARTH_SIGILS = "controller_earth_sigils"
     OPPONENT_EARTH_SIGILS = "opponent_earth_sigils"
     CONTROLLER_DESTROYED_FOLLOWER_BASE_ATTACK_SUM_THIS_TURN = (
@@ -166,6 +181,7 @@ class ValueExpression:
 class EffectKind(str, Enum):
     SELECT_TARGETS = "select_targets"
     DRAW = "draw"
+    DRAW_SUMMON_FOREST_FOLLOWER = "draw_summon_forest_follower"
     DRAW_FILTERED = "draw_filtered"
     HEAL_LEADER = "heal_leader"
     HEAL_UNIT = "heal_unit"
@@ -173,15 +189,19 @@ class EffectKind(str, Enum):
     DAMAGE_LEADER = "damage_leader"
     DAMAGE_UNIT = "damage_unit"
     DISTRIBUTE_DAMAGE = "distribute_damage"
+    SPEND_MANA = "spend_mana"
     RESTORE_MANA = "restore_mana"
     RESTORE_EVOLUTION_POINTS = "restore_evolution_points"
     RESTORE_SUPER_EVOLUTION_POINTS = "restore_super_evolution_points"
     CHANGE_MAX_MANA = "change_max_mana"
     BUFF_UNIT = "buff_unit"
+    SWAP_HAND_STATS = "swap_hand_stats"
     BUFF_HAND_CARD = "buff_hand_card"
     BUFF_DECK_CARDS = "buff_deck_cards"
     ADD_UNION_BURST_GAUGE = "add_union_burst_gauge"
     SUMMON = "summon"
+    SUMMON_SOURCE_DEFINITION = "summon_source_definition"
+    SUMMON_EVENT_DEFINITION = "summon_event_definition"
     SUMMON_COPY = "summon_copy"
     SUMMON_EXACT_COPY = "summon_exact_copy"
     SUMMON_HAND_COPY = "summon_hand_copy"
@@ -190,12 +210,16 @@ class EffectKind(str, Enum):
     SUMMON_DESTROYED_AMULETS = "summon_destroyed_amulets"
     DESTROY = "destroy"
     BANISH = "banish"
+    DESTROY_SAME_NAME = "destroy_same_name"
     BANISH_SAME_NAME = "banish_same_name"
+    DISCARD_EVIDENCE_DAMAGE = "discard_evidence_damage"
     BANISH_DECK_FILTERED = "banish_deck_filtered"
     ADD_CARD = "add_card"
     ADD_CARD_TO_DECK = "add_card_to_deck"
     COPY_TO_HAND = "copy_to_hand"
     COPY_DESTROYED_FOLLOWERS_TO_HAND = "copy_destroyed_followers_to_hand"
+    SHUFFLE_HIGHEST_DESTROYED = "shuffle_highest_destroyed"
+    SUMMON_DISTINCT_DESTROYED = "summon_distinct_destroyed"
     ADD_KEYWORD = "add_keyword"
     ADD_RANDOM_KEYWORDS = "add_random_keywords"
     GRANT_LAST_WORDS = "grant_last_words"
@@ -211,6 +235,7 @@ class EffectKind(str, Enum):
     ADD_LEADER_DAMAGE_MODIFIER = "add_leader_damage_modifier"
     CHANGE_COST = "change_cost"
     CHANGE_DECK_COST = "change_deck_cost"
+    BANISH_LOWEST_COST_HAND = "banish_lowest_cost_hand"
     BANISH_DECK_DUPLICATES = "banish_deck_duplicates"
     REPLACE_DECK = "replace_deck"
     SET_EMPTY_DECK_OUTCOME = "set_empty_deck_outcome"
@@ -248,6 +273,7 @@ class EffectKind(str, Enum):
     SPELLBOOST_HAND = "spellboost_hand"
     ADD_COMBO = "add_combo"
     ADD_SHADOWS = "add_shadows"
+    CONSUME_EVIDENCE = "consume_evidence"
     ADD_EARTH_SIGILS = "add_earth_sigils"
     EARTH_RITE = "earth_rite"
     CONSUME_FAITH = "consume_faith"
@@ -269,6 +295,7 @@ class EffectKind(str, Enum):
 
 
 class CandidateExtreme(str, Enum):
+    LEFTMOST_TWO = "leftmost_two"
     LEFTMOST = "leftmost"
     HIGHEST_ATTACK = "highest_attack"
     LOWEST_ATTACK = "lowest_attack"
@@ -381,15 +408,22 @@ class DeckFilter:
     tribe_name: str | None = None
     life_min: int | None = None
     life_max: int | None = None
+    ability_filter: str | None = None
+    use_base_cost: bool = False
 
     def matches(self, card: CardDefinition) -> bool:
+        definition = getattr(card, "definition", card)
+        cost = definition.cost if self.use_base_cost else card.cost
         return (
-            (self.card_type is None or card.card_type == self.card_type)
+            (self.ability_filter is None or self.ability_filter in {
+                ability.value for ability in definition.abilities
+            })
+            and (self.card_type is None or card.card_type == self.card_type)
             and (self.class_id is None or card.class_id == self.class_id)
             and (self.class_name is None or card.class_name == self.class_name)
-            and (self.cost_min is None or card.cost >= self.cost_min)
-            and (self.cost_max is None or card.cost <= self.cost_max)
-            and (not self.costs or card.cost in self.costs)
+            and (self.cost_min is None or cost >= self.cost_min)
+            and (self.cost_max is None or cost <= self.cost_max)
+            and (not self.costs or cost in self.costs)
             and (self.card_id is None or card.card_id == self.card_id)
             and (not self.card_ids or card.card_id in self.card_ids)
             and (self.card_name is None or card.name == self.card_name)
@@ -590,6 +624,7 @@ class EffectOperation:
     allow_duplicate_targets: bool = False
     exclude_source: bool = False
     exclude_attack_target: bool = False
+    exclude_bound_key: str | None = None
     hand_filter: HandFilter | None = None
     history_filter: HandFilter | None = None
     distinct_card_names: bool = False
@@ -651,6 +686,10 @@ class EffectFrame:
     _all_target_ids: list[int] = field(default_factory=list)
     _all_target_index: int = 0
     defer_stabilize: bool = False
+    # Targeted 策动 (handoff 0010): the AMULET_ACTIVATED announcement is held
+    # here while the Act's own effects resolve, and released when this frame
+    # completes so Act reactions trigger afterwards.
+    held_activation_events: list["GameEvent"] = field(default_factory=list)
     auto_resolve_choices: bool = False
     _hand_source_entity_id: int | None = None
     _hand_source_origin: Any = None
@@ -673,6 +712,7 @@ class EffectFrame:
     listener_activation_definition_index: int | None = None
     listener_activation_count: int = 0
     event_source_entity_id: int | None = None
+    event_source_card_id: int | None = None
     event_source_base_cost: int | None = None
     attack_target_entity_id: int | None = None
     emblem_expiration_batch_id: int | None = None

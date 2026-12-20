@@ -7,29 +7,29 @@
 
 | Metric | Count |
 |---|---|
-| Total cards in DB | 826 |
-| Cards with rules | 839 |
+| Total cards in DB | 982 |
+| Cards with rules | 995 |
 | Test/synthetic IDs with rules | 26 |
 
 ### Coverage Categories
 
 | Category | Count |
 |---|---|
-| covered_exact | 735 |
-| token_or_non_collectible | 91 |
+| covered_exact | 516 |
+| token_or_non_collectible | 466 |
 | supported_missing_rule | 0 |
 
 ### Clause Audit
 
 | Clause status | Count |
 |---|---:|
-| mapped_exact | 735 |
+| mapped_exact | 516 |
 | unverified_exact | 0 |
 | partial | 0 |
 | missing_rule | 0 |
 | missing_primitive | 0 |
 | text_unclear | 0 |
-| token_separate_audit | 91 |
+| token_separate_audit | 466 |
 
 ### Blocker Types
 

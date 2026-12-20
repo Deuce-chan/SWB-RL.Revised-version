@@ -110,10 +110,14 @@ class ForcedScenarioAndSamplingTests(unittest.TestCase):
     ) -> None:
         specs = build_fixed_matrix_specs(master_seed=120012)
 
-        self.assertEqual(len(specs), 1024)
+        names = {f"{prefix}_{i}" for prefix in ("rotation_1218_class", "set10_smoke") for i in range(1, 8)}
+        self.assertEqual({spec.deck_a_name for spec in specs}, names)
+        self.assertEqual({spec.deck_b_name for spec in specs}, names)
+        pairs = len(names) ** 2
+        self.assertEqual(len(specs), 16 * pairs)
         self.assertEqual(
             Counter(spec.sampling_kind for spec in specs),
-            Counter({SAMPLING_RANDOM: 960, SAMPLING_POLICY: 64}),
+            Counter({SAMPLING_RANDOM: 15 * pairs, SAMPLING_POLICY: pairs}),
         )
         self.assertEqual(
             len({
@@ -124,7 +128,7 @@ class ForcedScenarioAndSamplingTests(unittest.TestCase):
                 )
                 for spec in specs
             }),
-            128,
+            2 * pairs,
         )
         self.assertTrue(all(spec.verify_replay for spec in specs))
 

@@ -8,7 +8,8 @@
           "kind": "damage_unit",
           "target": "enemy_unit",
           "amount": 3,
-          "target_key": "selected_follower"
+          "target_key": "selected_follower",
+          "requires_target": true
         },
         {
           "kind": "add_attack_restriction",
@@ -17,7 +18,10 @@
           "restriction": "cannot_attack",
           "duration": "until_end_of_opponent_turn",
           "conditions": [
-            {"type": "controller_cooperation_at_least", "value": 10}
+            {
+              "type": "controller_cooperation_at_least",
+              "value": 10
+            }
           ]
         }
       ]

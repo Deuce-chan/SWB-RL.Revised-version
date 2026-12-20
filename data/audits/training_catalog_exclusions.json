@@ -1,13 +1,14 @@
 {
   "schema_version": 1,
   "report_kind": "swb_training_catalog_exclusions",
-  "last_updated": "2026-07-31",
+  "last_updated": "2026-12-18",
   "policy": {
     "purpose": "Keep unresolved official-ruling edges out of newly sampled training decks without changing the deterministic engine's provisional semantics.",
     "scope": "Initial deck sampling only. Excluded cards remain in the immutable resolver so historical replays and explicit audit fixtures can still load them.",
     "reentry_requirement": "Remove an exclusion only after a direct official ruling or a versioned, reproducible client result closes every linked ruling_id."
   },
-  "exclusions": [
+  "exclusions": [],
+  "out_of_rotation": [
     {
       "card_id": 10233310,
       "card_name": "帕梅拉的舞蹈",

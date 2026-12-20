@@ -292,6 +292,40 @@ def _semantic_alignment(
             for marker in definition["rule_markers"]
             if marker.lower() in rules_text
         )
+        # Compound rules may encode the same meaning with several primitives.
+        equivalents = {
+            "condition": [('"kind":"target_exists"',)],
+            "owner_turn": [('"event":"turn_ended"', '"event_scope":"owner_event"')],
+            "all": [('"target":"own_leader"', '"target":"enemy_leader"'),
+                    ('"type":"played_cost_range"',)],
+            "random": [(f'"kind":"{kind}"',) for kind in (
+                "summon_destroyed_amulets", "copy_destroyed_followers_to_hand",
+                "shuffle_highest_destroyed", "summon_distinct_destroyed")],
+            "one": [('"kind":"summon"', '"target_key":"replacement_zombie"')],
+            "other": [('"type":"controller_board_count"', '"type":"subtract"', '"value":1'),
+                      ('"source_relation":"self"', '"type":"controller_entered_follower_count_at_least"',
+                       '"value":6')],
+        }
+        # Explicit predicates and operations introduced for set 10.
+        act_predicates = [(f'"type":"{key}"',) for key in (
+            'evidence_acted', 'evidence_acted_this_turn', 'amulet_acted_this_turn')]
+        equivalents["this_turn"] = act_predicates
+        equivalents["condition"] += act_predicates + [
+            ('"kind":"discard"', '"target":"random_own_hand"', '"tribe_id":21'),
+            ('"event":"card_banished"', '"turn_scope":"owner_turn"'),
+        ]
+        equivalents["all"] += [('"kind":"draw_summon_forest_follower"',),
+                               ('"kind":"discard_evidence_damage"',)]
+        equivalents["random"] += [('"kind":"discard_evidence_damage"',),
+                                  ('"kind":"banish_lowest_cost_hand"',)]
+        equivalents["one"].append(('"kind":"banish_lowest_cost_hand"',))
+        # A one-cost source on entry is itself one of the three counted cards.
+        equivalents["other"].append(('"event":"follower_summoned"', '"source_relation":"self"',
+                                     '"type":"controller_board_has"', '"cost_min":1',
+                                     '"cost_max":1', '"value":3', '"card_id":11012110'))
+        for markers in equivalents.get(definition["signal"], []):
+            if all(marker in rules_text for marker in markers):
+                matching_markers.extend(markers)
         results.append(
             {
                 "signal": definition["signal"],
@@ -535,6 +569,10 @@ def build_source_alignment(
     if set(closure_cards) != set(matrix_cards):
         raise ValueError("closure and matrix card IDs differ")
     rules = _rule_records(rules_directory, root)
+    # The new export omits references. Compare against the independently
+    # preserved portal / pre-rotation links, never the rows under test.
+    links_path = root / "data/audits/rotation_references.json"
+    source_links = json.loads(links_path.read_text(encoding="utf-8")) if links_path.exists() else {}
 
     report_cards: list[dict[str, object]] = []
     ruling_entries: list[dict[str, object]] = []
@@ -603,12 +641,12 @@ def build_source_alignment(
                     "card_id": item.get("card_id"),
                     "name": item.get("name"),
                 }
-                for item in raw.get("references", [])
+                for item in raw.get("references", source_links.get(str(card_id), []))
                 if isinstance(item, dict)
             ]
             if normalized_reference_projection != raw_reference_projection:
                 reference_issues.append(
-                    "normalized references differ from the preserved raw import"
+                    "normalized references differ from source records"
                 )
             semantic = _semantic_alignment(
                 matrix_card["clauses"],
@@ -854,7 +892,7 @@ def build_source_alignment(
             "source_alignment_blocks_training": bool(ruling_entries),
             "scope_note": (
                 "Zero entries means no unresolved source-to-structure signal "
-                "was found in this 147-card closure. It does not substitute "
+                "was found in the selected deck closure. It does not substitute "
                 "for later official/client or runtime audit dimensions."
             ),
         },

@@ -215,6 +215,7 @@ class GraveyardTargetingTests(unittest.TestCase):
         self.assertIsNotNone(engine.state.pending_choice)
         opts = engine.state.pending_choice.options
         self.assertEqual(len(opts), 2)
+        self.assertEqual([c.definition.card_id for c in engine.players[0].graveyard], [200, 201])
 
     def test_own_graveyard_choice_selects_and_returns_to_hand(self):
         f1 = _card(200, name="F1", cost=2)
@@ -275,8 +276,8 @@ class GraveyardTargetingTests(unittest.TestCase):
         engine.players[0].hand.insert(0, HandCard(definition=sp, entity_id=engine.state.allocate_entity_id()))
         engine.players[0].hand_entity_ids.insert(0, engine.players[0].hand[0].entity_id)
         engine.apply(PlayCard(0, 0))
-        self.assertEqual(len(engine.players[0].graveyard), 1)
-        self.assertEqual(len(engine.players[0].banished), 2)
+        self.assertEqual([c.definition.card_id for c in engine.players[0].graveyard], [100])
+        self.assertCountEqual([c.card_id for c in engine.players[0].banished], [200, 201])
 
     def test_choice_target_leaving_graveyard_safe(self):
         f1 = _card(200, name="F1", cost=2)
@@ -473,7 +474,9 @@ class GraveyardOperationTests(unittest.TestCase):
             engine.players[0].hand_entity_ids.append(engine.players[0].hand[-1].entity_id)
         sp = _card(100, card_type="法术", name="ReturnG", cost=4)
         self._play_spell(engine, 100, sp)
-        self.assertEqual(len(engine.players[0].graveyard), 1)
+        self.assertIsNotNone(engine.state.pending_choice)
+        engine.apply(Choose(0, engine.state.pending_choice.options[0].option_id))
+        self.assertEqual([c.definition.card_id for c in engine.players[0].graveyard], [200, 100])
 
     def test_banish_from_graveyard_no_shadow_increase(self):
         f1 = _card(200, name="F1", cost=2)

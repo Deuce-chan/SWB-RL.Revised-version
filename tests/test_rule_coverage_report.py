@@ -137,7 +137,7 @@ class CoverageReportTests(unittest.TestCase):
 
         report = _build_coverage_report(self.db_path, self.rules_dir)
         snapshot = report["generated_from"]["source_snapshot"]
-        self.assertEqual(snapshot["card_count"], 826)
+        self.assertEqual(snapshot["card_count"], 982)
         self.assertEqual(len(snapshot["sha256"]), 64)
 
     def test_blocker_taxonomy_is_explicit_and_complete(self):

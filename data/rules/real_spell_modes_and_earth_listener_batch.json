@@ -239,8 +239,16 @@
       "card_id": 10733310,
       "trigger": "play",
       "operations": [
-        {"kind": "destroy", "target": "enemy_unit"},
-        {"kind": "add_earth_sigils", "target": "own_leader", "amount": 2}
+        {
+          "kind": "destroy",
+          "target": "enemy_unit",
+          "requires_target": true
+        },
+        {
+          "kind": "add_earth_sigils",
+          "target": "own_leader",
+          "amount": 2
+        }
       ]
     },
     {

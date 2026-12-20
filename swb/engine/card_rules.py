@@ -105,6 +105,7 @@ _OUTPUT_BINDING_EFFECTS = frozenset({
     EffectKind.DRAW_FILTERED,
     EffectKind.REANIMATE,
     EffectKind.ADD_CARD,
+    EffectKind.COPY_RANDOM_ENEMY_DECK_TO_HAND,
 })
 
 
@@ -609,6 +610,7 @@ class Trigger(str, Enum):
     INVOKE = "invoke"
     ACTIVATE = "activate"
     DISCARDED = "discarded"
+    BANISHED_FROM_BOARD = "banished_from_board"
 
 
 @dataclass(frozen=True)
@@ -856,6 +858,22 @@ class RuleBook:
         self, card_id: int, trigger: Trigger
     ) -> tuple[EffectOperation, ...]:
         return self._rules.get((card_id, trigger), ())
+
+    def checks_amulet_activation(self, card_id: int) -> bool:
+        def uses_act(expr):
+            return expr is not None and (expr.type == ExprType.EVIDENCE_ACTED
+                                         or any(uses_act(v) for v in expr.values))
+
+        if any(crest.source_card_id == card_id and any(
+                tr.trigger == "amulet_activated" for tr in crest.triggers)
+               for crest in self._emblem_defs.values()):
+            return True
+        return any(
+            uses_act(op.amount_expr)
+            or any(c.type in {ConditionType.AMULET_ACTED_THIS_TURN,
+                              ConditionType.EVIDENCE_ACTED_THIS_TURN} for c in op.conditions)
+            for op in self.operations_for(card_id, Trigger.PLAY)
+        )
 
     def countdown_for(self, card_id: int) -> int | None:
         return self._countdowns.get(card_id)
@@ -1282,6 +1300,7 @@ def _parse_listener_definition(
         "conditions",
         "once_per_turn",
         "max_activations",
+        "activation_cycle_length",
         "operations",
         "coverage",
         "implemented_text",
@@ -1414,6 +1433,7 @@ def _parse_listener_definition(
         source_relation=source_relation,
         once_per_turn=once_per_turn,
         max_activations=max_activations,
+        activation_cycle_length=raw.get("activation_cycle_length"),
     )
 
 
@@ -2224,10 +2244,9 @@ def _parse_invocation_definition(
         raise ValueError(
             f"{source_path}/trigger: invalid trigger {trigger_raw!r}"
         ) from exc
-    if trigger is not Trigger.TURN_START:
+    if trigger not in {Trigger.TURN_START, Trigger.TURN_END}:
         raise ValueError(
-            f"{source_path}/trigger: invocation currently requires "
-            f"{Trigger.TURN_START.value!r}"
+            f"{source_path}/trigger: invocation requires turn_start or turn_end"
         )
 
     raw_conditions = raw.get("conditions", [])
@@ -2951,6 +2970,8 @@ def _validate_target_keys(
                         "bound-card expressions require a binding that "
                         "produces or selects exactly one card"
                     )
+        if op.exclude_bound_key and op.exclude_bound_key not in defined:
+            raise ValueError(f"{source}: unknown excluded binding {op.exclude_bound_key}")
         if op.condition_target_key:
             if op.kind is not EffectKind.CONDITIONAL:
                 raise ValueError(
@@ -3120,7 +3141,8 @@ def _parse_operation(
     try:
         kind = EffectKind(raw["kind"])
         raw_target = raw.get("target", "own_leader" if kind in (
-            EffectKind.ADD_EARTH_SIGILS,
+            EffectKind.CONSUME_EVIDENCE,
+        EffectKind.ADD_EARTH_SIGILS,
             EffectKind.EARTH_RITE,
             EffectKind.CONSUME_FAITH,
             EffectKind.GRANT_FAITH_ABILITY,
@@ -3599,7 +3621,11 @@ def _parse_operation(
                 f"{source_file}/target card {card_id}: "
                 f"{kind.value} requires a leader target"
             )
-        if (
+        if not (
+            kind is EffectKind.SET_LEADER_MAX_HEALTH
+            and target is TargetKind.ENEMY_LEADER
+            and raw_amount == {"type": "half_opponent_max_health_rounded_up"}
+        ) and (
             raw_amount is None
             or isinstance(raw_amount, bool)
             or not isinstance(raw_amount, int)
@@ -4388,7 +4414,7 @@ def _parse_operation(
             allow_undefined_external_bindings=True,
         )
 
-    if kind in (EffectKind.ADD_EARTH_SIGILS, EffectKind.EARTH_RITE):
+    if kind in (EffectKind.ADD_EARTH_SIGILS, EffectKind.EARTH_RITE, EffectKind.CONSUME_EVIDENCE):
         if (
             raw_amount is None
             or isinstance(raw_amount, bool)
@@ -5213,7 +5239,16 @@ def _parse_operation(
                 f"{source_file} card {card_id}: cost_min ({deck_cost_min}) "
                 f"must not exceed cost_max ({deck_cost_max})"
             )
+        if not isinstance(raw.get("use_base_cost", False), bool):
+            raise ValueError("use_base_cost requires a boolean")
+        ability_filter = raw.get("deck_ability_filter")
+        if ability_filter is not None:
+            if kind is not EffectKind.DRAW_FILTERED or not isinstance(ability_filter, str):
+                raise ValueError("deck_ability_filter requires draw_filtered and a keyword")
+            ability_filter = normalize_keyword_name(ability_filter, strict=True)
         deck_filter = DeckFilter(
+            use_base_cost=raw.get("use_base_cost", False),
+            ability_filter=ability_filter,
             card_type=card_type_filter,
             class_id=deck_class_id,
             class_name=deck_class_name,
@@ -5341,6 +5376,7 @@ def _parse_operation(
 
     if kind is EffectKind.BANISH_DECK_FILTERED:
         unknown_banish_deck_keys = set(raw) - {
+            "use_base_cost",
             "kind",
             "target",
             "conditions",
@@ -5920,6 +5956,7 @@ def _parse_operation(
         allow_duplicate_targets=allow_duplicate_targets,
         exclude_source=exclude_source,
         exclude_attack_target=exclude_attack_target,
+        exclude_bound_key=raw.get("exclude_bound_key"),
         include_leader=include_leader,
         turn_end_destroy_timing=turn_end_destroy_timing,
         turn_end_banish_timing=turn_end_banish_timing,
@@ -5978,6 +6015,8 @@ def _parse_condition(raw: dict, source_path: str, card_id: int) -> Condition:
         ConditionType.CONTROLLER_HAND_SAME_CURRENT_COST_COUNT_AT_LEAST,
         ConditionType.CONTROLLER_ENTERED_FOLLOWER_DISTINCT_COUNT_AT_LEAST,
         ConditionType.CONTROLLER_ENTERED_FOLLOWER_COUNT_AT_LEAST,
+        ConditionType.AVAILABLE_MANA_AT_LEAST,
+        ConditionType.PLAYED_COST_RANGE,
         ConditionType.LISTENER_ACTIVATION_COUNT_EQUALS,
     )
     if t in cooperation_threshold_types:

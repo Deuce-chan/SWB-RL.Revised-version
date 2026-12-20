@@ -41,11 +41,21 @@ class CardDefinition:
         return normalize_abilities(self.keywords)
 
 
+# Storm Blast remains a set 1 card. Its individual eligibility is tied to
+# the selected rotation, so historical and custom snapshots stay independent.
+ROTATION_EXCEPTIONS = {10010: (10131320,)}
+COLLECTIBLE_SQL = "(cs.is_collectible = 1 OR " + " OR ".join(
+    f"(c.card_id IN ({','.join(map(str, ids))}) AND EXISTS "
+    f"(SELECT 1 FROM card_sets enabled WHERE enabled.id={pack} AND enabled.is_collectible=1))"
+    for pack, ids in ROTATION_EXCEPTIONS.items()
+) + ")"
+
+
 class CardRepository:
-    _CARD_SELECT = """
+    _CARD_SELECT = f"""
         SELECT c.card_id, c.card_set_id, c.class_id, cl.name,
                n.name, c.cost, t.name, c.attack, c.life,
-               r.keywords, r.support_level, cs.is_collectible,
+               r.keywords, r.support_level, {COLLECTIBLE_SQL},
                (
                    SELECT GROUP_CONCAT(ordered.text, char(30))
                    FROM (
@@ -130,7 +140,7 @@ class CardRepository:
             WHERE ca.ability_keyword = ?
         """
         if collectible_only:
-            query += " AND cs.is_collectible = 1"
+            query += " AND " + COLLECTIBLE_SQL
         query += " ORDER BY ca.card_id"
         with closing(sqlite3.connect(self.database)) as connection:
             ids = [row[0] for row in connection.execute(query, (keyword,))]
@@ -180,13 +190,13 @@ class CardRepository:
         *,
         class_id: int | None = None,
     ) -> list[CardDefinition]:
-        query = """
+        query = f"""
             SELECT c.card_id
             FROM cards c
             JOIN card_sets cs ON cs.id = c.card_set_id
             JOIN rule_support r ON r.card_id = c.card_id
             WHERE c.type_id = 1
-              AND cs.is_collectible = 1
+              AND {COLLECTIBLE_SQL}
               AND c.attack IS NOT NULL
               AND c.life IS NOT NULL
               AND r.support_level IN ('basic', 'keyword')

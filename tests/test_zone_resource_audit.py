@@ -702,6 +702,8 @@ class AmuletAndLeaderAreaTests(unittest.TestCase):
 
 class ObservationZoneTests(unittest.TestCase):
     def test_public_zone_histograms_match_real_zones(self):
+        from swb.engine.state import DeathCause, DestroyedFollowerRecord
+
         deck_a = _deck(880000)
         deck_b = _deck(881000)
         grave_a = _card(882001)
@@ -765,6 +767,11 @@ class ObservationZoneTests(unittest.TestCase):
         )
         env.players[0].banished.extend((banish_a, banish_a, banish_b))
         env.players[1].banished.extend((banish_b, banish_b))
+        # Only the two copies of grave_a were destroyed.
+        env.core.state.destroyed_followers.extend(
+            DestroyedFollowerRecord(grave_a, 0, seq, DeathCause.COMBAT)
+            for seq in (1, 2)
+        )
         env.invalidate_cache(reason="zone resource audit setup")
 
         observation_0 = env.observation(perspective=0)
@@ -774,19 +781,21 @@ class ObservationZoneTests(unittest.TestCase):
         graveyards_0 = observation_0["card_indices"]["public_graveyards"]
         banished_0 = observation_0["card_indices"]["public_banished"]
         self.assertEqual(sum(graveyards_0[0]), len(env.players[0].graveyard))
-        self.assertEqual(sum(graveyards_0[1]), len(env.players[1].graveyard))
+        self.assertEqual(sum(graveyards_0[1]), 0)
         self.assertEqual(sum(banished_0[0]), len(env.players[0].banished))
         self.assertEqual(sum(banished_0[1]), len(env.players[1].banished))
         self.assertEqual(graveyards_0[0][index[grave_a.card_id]], 2)
         self.assertEqual(graveyards_0[0][index[grave_b.card_id]], 1)
-        self.assertEqual(graveyards_0[1][index[grave_b.card_id]], 1)
+        self.assertEqual(graveyards_0[1][index[grave_b.card_id]], 0)
         self.assertEqual(banished_0[0][index[banish_a.card_id]], 2)
         self.assertEqual(banished_0[0][index[banish_b.card_id]], 1)
         self.assertEqual(banished_0[1][index[banish_b.card_id]], 2)
-        self.assertEqual(
-            observation_1["card_indices"]["public_graveyards"],
-            (graveyards_0[1], graveyards_0[0]),
-        )
+        own, opponent = observation_1["card_indices"]["public_graveyards"]
+        self.assertEqual(sum(own), len(env.players[1].graveyard))
+        self.assertEqual(own[index[grave_b.card_id]], 1)
+        self.assertEqual(sum(opponent), 2)
+        self.assertEqual(opponent[index[grave_a.card_id]], 2)
+        self.assertEqual(opponent[index[grave_b.card_id]], 0)
         self.assertEqual(
             observation_1["card_indices"]["public_banished"],
             (banished_0[1], banished_0[0]),
@@ -797,9 +806,10 @@ class ObservationZoneTests(unittest.TestCase):
 class ZoneResourceReportTests(unittest.TestCase):
     def test_full_pool_zone_resource_report_has_zero_failures(self):
         report = build_report()
-        self.assertEqual(report["scope"]["card_count"], 826)
-        self.assertEqual(report["scope"]["collectible_card_count"], 735)
-        self.assertEqual(report["scope"]["generated_card_count"], 91)
+        self.assertEqual(report["scope"]["card_count"], 982)
+        self.assertEqual(report["scope"]["collectible_card_count"], 516)
+        self.assertEqual(report["scope"]["generated_card_count"], 95)
+        self.assertEqual(report["scope"]["rotated_card_count"], 371)
         self.assertEqual(report["scope"]["training_closure_card_count"], 147)
         self.assertTrue(report["summary"]["passed"], report["summary"]["failures"])
         self.assertEqual(report["summary"]["failure_count"], 0)

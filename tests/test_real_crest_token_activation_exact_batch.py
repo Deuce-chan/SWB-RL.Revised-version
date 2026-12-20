@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook, Trigger
@@ -45,7 +45,7 @@ SOURCE_HASHES = {
     10702110: "54b83c706140fb3ff20007aaa8d7d1f5a811c3181b0011588e84f1e9abd8ebb8",
     10114110: "55ab51a70fc29dbd546f72aa615f271566f860e586389e40f20efb15e55055f2",
     10513110: "a4b5c30743f64631e98d25aa601824d513a7fb0a40daa309da2c71316103466a",
-    10423110: "aefaa6d85b5d9a12bdac67499f970e2a18887d15bcba693b9e642f0ecf17d16d",
+    10423110: "1861f4b97c418b56b9f211564fd76e1c333c030a59e52f06a999da39b2be9c41",
     10321120: "3565dbac6bf1ad4a0dfe7956dfc1f7c66293ac347dc8774348f802ca73984b3e",
     10644110: "7e9d6d6ba8a3088abee97c81bd062c50b5d101bd6b1dd90754019f51cb331896",
     10841130: "d03f9cd8d5d3e1774dc2986680685a56486ee97bf6d263d50e8e47434045834d",
@@ -107,7 +107,7 @@ class CrestTokenActivationBehaviorTests(unittest.TestCase):
         self.assertEqual(self.rulebook.activation_for(10462210).cost, 0)
         self.assertEqual(
             [mode.mode_id for mode in self.rulebook.modes_for(10423110)],
-            ["enhance_9"],
+            ["enhance_8"],
         )
         self.assertEqual(self.rulebook.emblem_def("lapis_shining_seraph").countdown, 2)
         self.assertEqual(self.rulebook.emblem_def("eudie_maiden_reborn").countdown, 3)
@@ -258,7 +258,7 @@ class CrestTokenActivationBehaviorTests(unittest.TestCase):
         enhanced = self.fresh(seed=43)
         enhanced.players[0].health = 10
         enemy = _put_unit(enhanced, 1, _card(988110, life=5))
-        source = _play(enhanced, self.repository, 10423110, mode_id="enhance_9")
+        source = _play(enhanced, self.repository, 10423110, mode_id="enhance_8")
         self.assertTrue(source.super_evolved)
         self.assertEqual(enemy.health, 1)
         self.assertEqual(enhanced.players[0].health, 14)
@@ -458,15 +458,16 @@ class CrestTokenActivationBehaviorTests(unittest.TestCase):
             player.hand_entity_ids.clear()
             player.board.clear()
         env.players[0].mana = env.players[0].max_mana = 10
+        env.players[0].mana = 8
         golden = _put_hand(env.core, self.repository.get(10423110))
         normal = PlayCard(0, env.players[0].hand.index(golden))
-        enhanced = PlayCard(0, env.players[0].hand.index(golden), "enhance_9")
+        enhanced = PlayCard(0, env.players[0].hand.index(golden), "enhance_8")
         env.invalidate_cache(reason="golden modes")
         mask = env.action_mask()
         self.assertFalse(mask[env._encode_command(normal)])
         self.assertTrue(mask[env._encode_command(enhanced)])
 
-        env.players[0].mana = 8
+        env.players[0].mana = 7
         env.invalidate_cache(reason="golden normal threshold")
         mask = env.action_mask()
         self.assertTrue(mask[env._encode_command(normal)])
@@ -552,10 +553,10 @@ class CrestTokenActivationDatabaseAuditTests(unittest.TestCase):
             10174110: [],
         }
         expected_alt_counts = {
-            10114110: 2,
+            10114110: 1,
             10841130: 1,
-            10163130: 2,
-            10174110: 2,
+            10163130: 1,
+            10174110: 1,
         }
         with closing(sqlite3.connect("data/cards.sqlite3")) as connection:
             for card_id in BATCH_CARD_IDS:
@@ -597,7 +598,7 @@ class CrestTokenActivationDatabaseAuditTests(unittest.TestCase):
                     )
 
     def test_batch_cards_have_exact_clause_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in BATCH_CARD_IDS:
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]
@@ -609,7 +610,8 @@ class CrestTokenActivationDatabaseAuditTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     info["clause_audit"]["test_evidence"],
-                    [TEST_EVIDENCE],
+                    [TEST_EVIDENCE]
+                    + (["tests/test_balance7.py"] if card_id in (10514110, 10533110, 10544120, 10632310, 10633310) else []),
                 )
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook
@@ -182,7 +182,7 @@ class RealPortalCorePuppetProducerTests(unittest.TestCase):
         self.assertEqual(fingerprints[0], fingerprints[1])
 
     def test_all_collectibles_are_exact_and_token_audit_lists_real_producers(self):
-        coverage = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        coverage = archive_coverage()
         for card_id in COLLECTIBLE_IDS:
             with self.subTest(card_id=card_id):
                 info = coverage["classifications"][str(card_id)]

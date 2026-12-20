@@ -210,6 +210,19 @@ class OfficialTurnOrderAndExtraPPTests(unittest.TestCase):
             [event.type for event in transition.events],
         )
 
+    def test_refund_is_consistent_before_turn_end_listeners(self):
+        game = engine(starting_player=0)
+        game.apply(EndTurn(0))
+        game.apply(UseExtraPP(1))
+        game._refund_pending_extra_pp(1)
+        # Lethal turn-end effects can prevent the normal turn transition.
+        game.assert_invariants()
+        second = game.players[1]
+        self.assertIsNone(second.extra_pp_active_turn)
+        self.assertTrue(second.extra_pp_available)
+        self.assertFalse(second.extra_pp_pending)
+        self.assertEqual((second.mana, second.extra_pp_uses), (1, 0))
+
     def test_spending_only_base_pp_keeps_extra_pp_refundable(self):
         game = engine(starting_player=0)
         game.apply(EndTurn(0))

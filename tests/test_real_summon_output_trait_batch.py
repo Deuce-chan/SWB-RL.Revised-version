@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import (
     CardRule,
@@ -299,7 +299,7 @@ class OutputBindingPrimitiveTests(unittest.TestCase):
 
 class DatabaseAndAuditTests(unittest.TestCase):
     def test_collectibles_are_mapped_exact_with_direct_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         self.assertEqual(report["clause_audit_issues"], [])
         for card_id in REAL_CARD_IDS:
             with self.subTest(card_id=card_id):
@@ -371,6 +371,14 @@ class RealSummonOutputTraitTests(unittest.TestCase):
         self.assertEqual(len(knights), 2)
         self.assertTrue(all(unit.has_keyword("突进") for unit in knights))
         self.assertEqual((enemy_a.health, enemy_b.health), (3, 3))
+
+    def test_destroyer_without_other_ally_does_not_evolve_or_summon(self):
+        engine = self.fresh(seed=19)
+        _put_unit(engine, 1, _card(100))
+        source = _play_real(engine, self.repository, 10653110)
+        self.assertIsNone(engine.state.pending_choice)
+        self.assertFalse(source.evolved)
+        self.assertEqual(engine.players[0].board, [source])
 
     def test_destroyer_destroys_other_then_evolves_its_exact_summoned_bat(self):
         engine = self.fresh(seed=19)

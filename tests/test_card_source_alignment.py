@@ -19,9 +19,9 @@ from scripts.report_card_source_alignment import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
-JSON_REPORT = ROOT / "data/reports/card_bug_audit/source_alignment.json"
-MARKDOWN_REPORT = ROOT / "data/reports/card_bug_audit/source_alignment.md"
-RULING_QUEUE = ROOT / "data/reports/card_bug_audit/ruling_queue.json"
+JSON_REPORT = ROOT / "data/reports/rotation_1218/source_alignment.json"
+MARKDOWN_REPORT = ROOT / "data/reports/rotation_1218/source_alignment.md"
+RULING_QUEUE = ROOT / "data/reports/rotation_1218/ruling_queue.json"
 
 
 def _build():
@@ -29,9 +29,9 @@ def _build():
         root=ROOT,
         database=ROOT / DEFAULT_DATABASE,
         rules_directory=ROOT / DEFAULT_RULES,
-        baseline_report=ROOT / DEFAULT_BASELINE,
-        closure_report=ROOT / DEFAULT_CLOSURE,
-        matrix_report=ROOT / DEFAULT_MATRIX,
+        baseline_report=ROOT / "data/reports/rotation_1218" / DEFAULT_BASELINE.name,
+        closure_report=ROOT / "data/reports/rotation_1218" / DEFAULT_CLOSURE.name,
+        matrix_report=ROOT / "data/reports/rotation_1218" / DEFAULT_MATRIX.name,
     )
 
 
@@ -42,10 +42,10 @@ class CardSourceAlignmentTests(unittest.TestCase):
 
     def test_every_training_closure_card_passes_source_alignment(self):
         summary = self.report["summary"]
-        self.assertEqual(summary["card_count"], 147)
-        self.assertEqual(summary["collectible_count"], 116)
-        self.assertEqual(summary["generated_count"], 31)
-        self.assertEqual(summary["passed"], 147)
+        self.assertEqual(summary["card_count"], 310)
+        self.assertEqual(summary["collectible_count"], 269)
+        self.assertEqual(summary["generated_count"], 41)
+        self.assertEqual(summary["passed"], 310)
         self.assertEqual(summary["ruling_uncertain"], 0)
         self.assertEqual(summary["failed"], 0)
         self.assertTrue(summary["source_alignment_gate_ready"])
@@ -53,7 +53,7 @@ class CardSourceAlignmentTests(unittest.TestCase):
     def test_multilingual_texts_and_printed_fields_match_raw_imports(self):
         self.assertEqual(
             self.report["summary"]["source_clause_count"],
-            161,
+            331,
         )
         for card in self.report["cards"]:
             with self.subTest(card_id=card["card_id"]):
@@ -76,7 +76,7 @@ class CardSourceAlignmentTests(unittest.TestCase):
                 self.assertEqual(card["base_keywords"]["status"], "passed")
 
     def test_every_card_reference_resolves_to_named_version(self):
-        self.assertEqual(self.report["summary"]["reference_count"], 76)
+        self.assertEqual(self.report["summary"]["reference_count"], 191)
         for card in self.report["cards"]:
             self.assertEqual(card["reference_alignment"]["status"], "passed")
             for reference in card["references"]:
@@ -106,7 +106,7 @@ class CardSourceAlignmentTests(unittest.TestCase):
         coverage = self.report["summary"]["semantic_signal_coverage"]
         self.assertEqual(set(coverage), expected_signals)
         self.assertEqual(coverage["whenever"]["status"], "not_applicable")
-        self.assertEqual(coverage["this_turn"]["status"], "not_applicable")
+        self.assertEqual(coverage["this_turn"]["status"], "passed")
         self.assertEqual(coverage["different_names"]["status"], "passed")
         self.assertTrue(
             all(
@@ -177,9 +177,9 @@ class CardSourceAlignmentTests(unittest.TestCase):
                     root=ROOT,
                     database=changed_database,
                     rules_directory=ROOT / DEFAULT_RULES,
-                    baseline_report=ROOT / DEFAULT_BASELINE,
-                    closure_report=ROOT / DEFAULT_CLOSURE,
-                    matrix_report=ROOT / DEFAULT_MATRIX,
+                    baseline_report=ROOT / "data/reports/rotation_1218" / DEFAULT_BASELINE.name,
+                    closure_report=ROOT / "data/reports/rotation_1218" / DEFAULT_CLOSURE.name,
+                    matrix_report=ROOT / "data/reports/rotation_1218" / DEFAULT_MATRIX.name,
                 )
 
     def test_generation_and_saved_reports_are_byte_deterministic(self):

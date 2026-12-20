@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook
@@ -38,7 +38,7 @@ SOURCE_HASHES = {
     10552310: "7db3816a93130a2a940587a4fa3bd2f8848c45b22e499fd1b95b19fd48a5f95b",
     10613310: "503c22e033c324d39914dbfce5832b587b52d74b115e6d806b075eae24bcaf92",
     10743110: "543a97169710e0e510e0ace4eddbad624ad4f602fc206ecbf05f30eb1231aaed",
-    10822310: "1b5be70d3578dfda535dff298f89b32dca641beb5cfc4efb46720a0c5af5c93f",
+    10822310: "8a39ab1419035a31a2981adac416eed3ed5c135211cf3816ab64a948a5b337b9",
     10832320: "0e413195f62b2ea951c92b1f82d45cb40f5ceef059b528425ca9c235f9e6a33d",
     90011120: "582e285f4d10d37e28b88292900f200aeb5a86b9bcff6b77d101ba5c4ddfa142",
     90022110: "7abde1fa8f2c436a6805d99abe026718965b9776b4b5a2dffe05f57cd5b2776f",
@@ -195,7 +195,7 @@ class DatabaseAndAuditTests(unittest.TestCase):
             )
 
     def test_collectibles_and_tokens_have_hash_and_direct_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         self.assertEqual(report["clause_audit_issues"], [])
         for card_id in COLLECTIBLE_IDS:
             with self.subTest(card_id=card_id):

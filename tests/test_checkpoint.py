@@ -19,7 +19,6 @@ from swb.rl.checkpoint import (
     save_checkpoint_atomic,
 )
 from swb.rl.fixed_decks import (
-    OFFICIAL_QR_EVOLVE_HAVEN,
     get_fixed_training_deck,
 )
 from swb.rl.ppo import PPOConfig, PPOTrainer
@@ -30,8 +29,8 @@ from swb.rl.versioning import stable_json_sha256
 
 DATABASE = Path("data/cards.sqlite3")
 SPECIALIST_OPPONENT_DECKS = (
-    "international_qr_forest_20260728",
-    "international_qr_sword_20260728",
+    "rotation_1218_class_1",
+    "rotation_1218_class_2",
 )
 
 
@@ -418,7 +417,7 @@ class CheckpointTests(unittest.TestCase):
                 feedforward_dim=64,
                 max_agent_steps_per_episode=8,
                 training_class_ids=(6,),
-                training_deck=OFFICIAL_QR_EVOLVE_HAVEN,
+                training_deck="rotation_1218_class_6",
             ),
         )
         resumed = None
@@ -502,12 +501,12 @@ class CheckpointTests(unittest.TestCase):
                 hidden_size=16,
                 max_agent_steps_per_episode=4,
                 training_class_ids=(6,),
-                training_deck=OFFICIAL_QR_EVOLVE_HAVEN,
+                training_deck="rotation_1218_class_6",
             ),
         )
         payload = build_checkpoint(trainer)
         manifest = payload["experiment_manifest"]["training_deck"]
-        recipe = get_fixed_training_deck(OFFICIAL_QR_EVOLVE_HAVEN)
+        recipe = get_fixed_training_deck("rotation_1218_class_6")
         self.assertEqual(manifest["name"], recipe.name)
         self.assertEqual(manifest["sha256"], recipe.sha256)
         with tempfile.TemporaryDirectory() as directory:
@@ -625,7 +624,7 @@ class CheckpointTests(unittest.TestCase):
                 hidden_size=16,
                 max_agent_steps_per_episode=8,
                 training_class_ids=(6,),
-                training_deck=OFFICIAL_QR_EVOLVE_HAVEN,
+                training_deck="rotation_1218_class_6",
                 opponent_decks=SPECIALIST_OPPONENT_DECKS,
             ),
         )

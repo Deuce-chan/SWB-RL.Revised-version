@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook
@@ -138,14 +138,20 @@ class RealTokenProducerModesActivationTests(unittest.TestCase):
 
         engine.apply(ActivateAmulet(0, amulet.entity_id))
 
+        # Ruling 0010: selection opens before the Act fires; the summon waits
+        # until the target is confirmed.
+        self.assertIsNotNone(engine.state.pending_choice)
+        self.assertFalse(any(
+            unit.definition.card_id == 90043110
+            for unit in engine.players[0].board
+        ))
+        _choose(engine, discard.entity_id)
         guard = next(
             unit for unit in engine.players[0].board
             if unit.definition.card_id == 90043110
         )
         self.assertTrue(guard.has_keyword("疾驰"))
         self.assertTrue(guard.has_keyword("守护"))
-        self.assertIsNotNone(engine.state.pending_choice)
-        _choose(engine, discard.entity_id)
         self.assertNotIn(discard, engine.players[0].hand)
         self.assertEqual(engine.players[0].mana, 6)
 
@@ -243,7 +249,7 @@ class RealTokenProducerModesActivationTests(unittest.TestCase):
         self.assertEqual((token.attack, token.max_health), (4, 4))
 
     def test_all_twelve_cards_are_exact_and_tokens_have_real_producers(self):
-        coverage = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        coverage = archive_coverage()
         for card_id in COLLECTIBLE_IDS:
             with self.subTest(card_id=card_id):
                 info = coverage["classifications"][str(card_id)]

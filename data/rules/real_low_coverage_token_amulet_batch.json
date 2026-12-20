@@ -120,8 +120,7 @@
       "card_id": 10851120,
       "trigger": "attack",
       "operations": [
-        {"kind": "damage_leader", "target": "own_leader", "amount": 1},
-        {"kind": "damage_leader", "target": "enemy_leader", "amount": 1}
+        {"kind": "damage_leader", "target": "all_leaders", "amount": 1}
       ]
     },
     {

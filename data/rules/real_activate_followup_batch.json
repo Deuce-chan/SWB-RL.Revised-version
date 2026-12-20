@@ -22,8 +22,8 @@
       "card_id": 10001210,
       "trigger": "activate",
       "operations": [
-        {"kind": "destroy", "target": "self"},
-        {"kind": "remove_keyword", "target": "enemy_unit", "keyword": "守护"}
+        {"kind": "remove_keyword", "target": "enemy_unit", "keyword": "守护"},
+        {"kind": "destroy", "target": "self"}
       ]
     },
     {
@@ -107,8 +107,8 @@
       "card_id": 10763210,
       "trigger": "activate",
       "operations": [
-        {"kind": "destroy", "target": "self"},
-        {"kind": "damage_unit", "target": "enemy_unit", "amount": 2}
+        {"kind": "damage_unit", "target": "enemy_unit", "amount": 2},
+        {"kind": "destroy", "target": "self"}
       ]
     }
   ]

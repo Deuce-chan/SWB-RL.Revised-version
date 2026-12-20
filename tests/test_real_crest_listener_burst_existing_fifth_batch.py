@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook, Trigger
@@ -578,7 +578,7 @@ class CrestListenerBurstExistingFifthAuditTests(unittest.TestCase):
                         self.assertFalse(modes)
 
     def test_all_eight_cards_have_exact_clause_evidence_and_tokens_stay_complete(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         coverage_counts = report["summary"]["coverage_counts"]
         clause_counts = report["summary"]["clause_audit_counts"]
         self.assertEqual(coverage_counts["covered_exact"], clause_counts["mapped_exact"])
@@ -605,7 +605,8 @@ class CrestListenerBurstExistingFifthAuditTests(unittest.TestCase):
         token_report = _build_token_audit("data/cards.sqlite3", "data/rules")
         token_total = token_report["summary"]["total"]
         token_categories = token_report["summary"]["categories"]
-        self.assertEqual(token_categories["entry_behavior_complete"], token_total)
+        self.assertEqual(token_total, 95)
+        self.assertEqual(token_categories["entry_behavior_complete"], 95)
         self.assertEqual(sum(token_categories.values()), token_total)
         self.assertTrue(all(
             card["category"] == "entry_behavior_complete"

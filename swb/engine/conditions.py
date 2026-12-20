@@ -38,6 +38,7 @@ class EvalContext:
     source_spellboost_count: int = 0
     source_cost: int = 0
     distributed_value: int = 0
+    emblem_activation_count: int = 0
     listener_activation_count: int = 0
     event_source_entity_id: int | None = None
     event_source_base_cost: int | None = None
@@ -276,6 +277,12 @@ def evaluate_condition(cond: Condition | None, ctx: EvalContext | None) -> bool:
         return player.max_mana >= cond.value
     elif t == ConditionType.OPPONENT_MAX_MANA_AT_LEAST:
         return opponent.max_mana >= cond.value
+    elif t == ConditionType.AVAILABLE_MANA_AT_LEAST:
+        return player.mana >= cond.value
+    elif t == ConditionType.ATTACKED_LEADER_LAST_TURN:
+        return player.attacked_leader_last_turn
+    elif t == ConditionType.PLAYED_COST_RANGE:
+        return all(i in player.played_base_costs for i in range(1, cond.value + 1))
     elif t == ConditionType.CONTROLLER_DECK_HAS_NO_DUPLICATES:
         card_ids = [card.card_id for card in player.deck]
         return len(card_ids) == len(set(card_ids))
@@ -297,6 +304,13 @@ def evaluate_condition(cond: Condition | None, ctx: EvalContext | None) -> bool:
         return opponent.cards_played_this_turn >= cond.value
     elif t == ConditionType.CONTROLLER_FOLLOWER_ATTACKS_THIS_TURN_AT_MOST:
         return player.follower_attacks_this_turn <= cond.value
+    elif t == ConditionType.AMULET_ACTED_THIS_TURN:
+        return player.amulet_acted_this_turn
+    elif t == ConditionType.EVIDENCE_ACTED_THIS_TURN:
+        return player.evidence_acted_this_turn
+    elif t == ConditionType.CONTROLLER_EVIDENCE_AT_LEAST:
+        return any(getattr(entity, "evidence_count", 0) >= cond.value
+                   for entity in player.board)
     elif t == ConditionType.CONTROLLER_EARTH_SIGILS_AT_LEAST:
         return player.earth_sigils >= cond.value
     elif t == ConditionType.OPPONENT_EARTH_SIGILS_AT_LEAST:
@@ -309,6 +323,10 @@ def evaluate_condition(cond: Condition | None, ctx: EvalContext | None) -> bool:
         return ctx.controller_super_evolution_unlocked
     elif t == ConditionType.OPPONENT_SUPER_EVOLUTION_UNLOCKED:
         return ctx.opponent_super_evolution_unlocked
+    elif t == ConditionType.SOURCE_ATTACK_BELOW_HEALTH:
+        return source is not None and source.attack < source.health
+    elif t == ConditionType.SOURCE_ATTACK_ABOVE_HEALTH:
+        return source is not None and source.attack > source.health
     elif t == ConditionType.SOURCE_FUSION_COUNT_AT_LEAST:
         return ctx.source_fusion_count >= cond.value
     elif t == ConditionType.SOURCE_SPELLBOOST_COUNT_AT_LEAST:
@@ -346,6 +364,10 @@ def evaluate_condition(cond: Condition | None, ctx: EvalContext | None) -> bool:
                 for entity in board_owner.board
             )
         )
+    elif t == ConditionType.EMBLEM_ACTIVATION_ODD:
+        return ctx.emblem_activation_count % 2 == 1
+    elif t == ConditionType.EMBLEM_ACTIVATION_EQUALS:
+        return ctx.emblem_activation_count == cond.value
     elif t == ConditionType.LISTENER_ACTIVATION_COUNT_EQUALS:
         return ctx.listener_activation_count == cond.value
     elif t == ConditionType.TARGET_ATTACK_AT_MOST:
@@ -568,6 +590,14 @@ def evaluate_expression(expr: ValueExpression | None, ctx: EvalContext | None) -
         return player.cards_played_this_turn if player else 0
     elif t == ExprType.OPPONENT_COMBO:
         return opponent.cards_played_this_turn if opponent else 0
+    elif t == ExprType.EVIDENCE_ACTED:
+        return int(bool(player and player.evidence_acted_this_turn))
+    elif t == ExprType.CONTROLLER_EVIDENCE:
+        return sum(getattr(c, "evidence_count", 0) for c in player.board) if player else 0
+    elif t == ExprType.HALF_OPPONENT_MAX_HEALTH_ROUNDED_UP:
+        return (opponent.max_health + 1) // 2 if opponent else 0
+    elif t == ExprType.OPPONENT_MISSING_HEALTH:
+        return max(0, opponent.max_health - opponent.health) if opponent else 0
     elif t == ExprType.CONTROLLER_EARTH_SIGILS:
         return player.earth_sigils if player else 0
     elif t == ExprType.OPPONENT_EARTH_SIGILS:

@@ -67,6 +67,7 @@ def _sha256(path: Path) -> str:
 
 def build_fixed_matrix_specs(
     *,
+    database: Path = Path("data/cards.sqlite3"),
     master_seed: int,
     random_repeats: int = 15,
     policy_repeats: int = 1,
@@ -74,7 +75,16 @@ def build_fixed_matrix_specs(
 ) -> list[GameSpec]:
     if random_repeats <= 0 or policy_repeats <= 0:
         raise ValueError("fixed-matrix sampling repeats must be positive")
-    names = tuple(sorted(fixed_training_deck_names()))
+    from swb.rl.catalog import TrainableCardCatalog
+
+    catalog = TrainableCardCatalog.from_repository(CardRepository(database))
+    eligible = set(catalog.exact_collectible_ids)
+    names = tuple(
+        name for name in sorted(fixed_training_deck_names())
+        if eligible.issuperset(get_fixed_training_deck(name).card_ids)
+    )
+    if not names:
+        raise ValueError("No registered deck is eligible for the current training pool")
     specs: list[GameSpec] = []
     for sampling_kind, repeats in (
         (SAMPLING_RANDOM, random_repeats),
@@ -769,6 +779,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.scope == "fixed_matrix":
         specs = build_fixed_matrix_specs(
+            database=args.database,
             master_seed=args.master_seed,
             random_repeats=args.random_repeats,
             policy_repeats=args.policy_repeats,

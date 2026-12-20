@@ -11,7 +11,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook, Trigger, _parse_operation
@@ -135,7 +135,7 @@ class KeyedCrestExistingSeventhBehaviorTests(unittest.TestCase):
         return env
 
     def test_rule_shapes_and_generic_schema_contracts(self):
-        aristocrat = self.rulebook.operations_for(10521110, Trigger.FANFARE)
+        aristocrat = self.rulebook.operations_for(10521110, Trigger.FANFARE)[0].then_operations
         self.assertIs(aristocrat[0].target, TargetKind.OWN_HAND)
         self.assertEqual(aristocrat[0].target_key, "altruistic_aristocrat_discard")
         self.assertEqual(
@@ -661,7 +661,7 @@ class KeyedCrestExistingSeventhAuditTests(unittest.TestCase):
                     self.assertIn(phrase, english)
 
     def test_coverage_clause_hashes_and_token_audit_are_exact(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         counts = report["summary"]["coverage_counts"]
         classifications = report["classifications"].values()
         self.assertEqual(
@@ -698,8 +698,8 @@ class KeyedCrestExistingSeventhAuditTests(unittest.TestCase):
 
         token = _build_token_audit("data/cards.sqlite3", "data/rules")
         categories = token["summary"]["categories"]
-        self.assertEqual(categories["entry_behavior_complete"], 91)
-        self.assertEqual(sum(categories.values()), 91)
+        self.assertEqual(categories["entry_behavior_complete"], 95)
+        self.assertEqual(sum(categories.values()), 95)
         vastwing = next(card for card in token["cards"] if card["card_id"] == 90041120)
         self.assertIn(
             (10744120, "summon"),

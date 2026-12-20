@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook, Trigger, _parse_operation
@@ -42,7 +42,7 @@ CARD_IDS = (
 SOURCE_HASHES = {
     10363110: "dbddc8894b5bf8e8b58210e780714dfb5e94de478818cc0fb2ad96823465d5c9",
     10454110: "4ce06718c8798a47c7beaf2516260d87135695e339fa072fa4e5d128ac929c82",
-    10544120: "abf4fc74c773b0acab2682ac51929ce7f6f9d873895af60bffb405b34fad21d4",
+    10544120: "c1dd478deea73a0d412e96228e466f1b2ccaac0d394cc8a6d3ead6ace245cc36",
     10553110: "56d3c2febbebe1a28f50218f635c9acca5070d53f34e6dc281d169d5a0b653e9",
     10744110: "188e5cdd98e6e43262ac69791405a9515d399e5229d5981bb2bc2ea423d89c4b",
     10843110: "1c132af6507a49c2efea1b764805b1f105fc1676646abe6409aae12d6d2ef915",
@@ -568,7 +568,7 @@ class ListenerConditionOutputBindingSixthAuditTests(unittest.TestCase):
                     self.assertIn(phrase, english)
 
     def test_coverage_clause_hashes_and_token_audit_are_exact(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         self.assertEqual(
             report["summary"]["coverage_counts"]["covered_exact"],
             report["summary"]["clause_audit_counts"]["mapped_exact"],
@@ -588,7 +588,10 @@ class ListenerConditionOutputBindingSixthAuditTests(unittest.TestCase):
                     info["clause_audit"]["source_text_sha256"],
                     SOURCE_HASHES[card_id],
                 )
-                self.assertEqual(info["clause_audit"]["test_evidence"], [TEST_EVIDENCE])
+                expected = [TEST_EVIDENCE]
+                if card_id == 10544120:
+                    expected.append("tests/test_balance7.py")
+                self.assertEqual(info["clause_audit"]["test_evidence"], expected)
                 self.assertTrue(info["clause_audit"]["source_clauses"])
                 self.assertTrue(all(
                     clause["mapping_status"] == "implemented"
@@ -597,8 +600,8 @@ class ListenerConditionOutputBindingSixthAuditTests(unittest.TestCase):
 
         token_report = _build_token_audit("data/cards.sqlite3", "data/rules")
         categories = token_report["summary"]["categories"]
-        self.assertEqual(categories["entry_behavior_complete"], 91)
-        self.assertEqual(sum(categories.values()), 91)
+        self.assertEqual(categories["entry_behavior_complete"], 95)
+        self.assertEqual(sum(categories.values()), 95)
         tokens = {entry["card_id"]: entry for entry in token_report["cards"]}
         expected = {
             90041130: {(10544120, "summon"), (10544120, "add_card")},

@@ -169,23 +169,15 @@ class PlayModeBoundaryAuditTests(unittest.TestCase):
 
     def test_saved_reports_match_deterministic_generation(self):
         saved = json.loads(
-            (ROOT / DEFAULT_OUTPUT).read_text(encoding="utf-8")
+            (ROOT / "data/reports/rotation_1218" / DEFAULT_OUTPUT.name).read_text(encoding="utf-8")
         )
         normalized = json.loads(render_json(self.report))
-        # Stage 1 reports are frozen evidence. Later unrelated engine changes
-        # may change these source hashes without changing any play-mode input
-        # or conclusion.
-        for source_name in (
-            "environment_source_sha256",
-            "resolution_source_sha256",
-        ):
-            normalized["inputs"][source_name] = saved["inputs"][source_name]
         self.assertEqual(
             saved,
             normalized,
         )
         self.assertEqual(
-            (ROOT / DEFAULT_MARKDOWN).read_text(encoding="utf-8"),
+            (ROOT / "data/reports/rotation_1218" / DEFAULT_MARKDOWN.name).read_text(encoding="utf-8"),
             render_markdown(normalized),
         )
 

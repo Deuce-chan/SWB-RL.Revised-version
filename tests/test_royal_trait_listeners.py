@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.abilities import AbilityKeyword
 from swb.engine.card_rules import RuleBook
@@ -183,7 +183,7 @@ class RoyalTraitListenerTests(unittest.TestCase):
         self.assertFalse(amalia.has_guard)
 
     def test_batch_cards_are_covered_exact_without_keyword_placeholders(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in (10122110, 10122120, 10122130, 10123140):
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]

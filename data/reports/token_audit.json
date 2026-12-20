@@ -5,9 +5,9 @@
     "overrides": "data/audits/token_overrides.json"
   },
   "summary": {
-    "total": 91,
+    "total": 95,
     "categories": {
-      "entry_behavior_complete": 91,
+      "entry_behavior_complete": 95,
       "entry_behavior_partial": 0,
       "database_only_no_entry": 0,
       "text_unclear": 0,
@@ -45,6 +45,394 @@
       "keyword_only_text": false,
       "abilities": [],
       "skill_texts": []
+    },
+    {
+      "card_id": 90001210,
+      "name": "神域的物证",
+      "class_name": "中立",
+      "card_type": "护符",
+      "card_set_id": 90000,
+      "is_collectible": false,
+      "support_level": "unsupported",
+      "category": "entry_behavior_complete",
+      "reason": "Executable entry exists and behavior is vanilla, fully implemented keyword-only, or explicitly audited exact.",
+      "database_sources": [
+        {
+          "source_card_id": 11001110,
+          "source_name": "爱意天使·艾克夏丝",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11002110,
+          "source_name": "信仰天使·迪纳梅斯",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11002210,
+          "source_name": "弑神现场",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11003110,
+          "source_name": "希求天使·丘丽奥丝",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11003210,
+          "source_name": "理想国·涅格尔赫亚",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11011110,
+          "source_name": "优雅看护者",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11012310,
+          "source_name": "鸟兽述怀",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11013110,
+          "source_name": "传心搭档犬",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11014110,
+          "source_name": "兽语侦探·诺榭",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11021110,
+          "source_name": "纯真卖报人",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11022110,
+          "source_name": "俏皮设计师",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11023110,
+          "source_name": "安逸爱好家",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11023310,
+          "source_name": "诺·莱芙的问答",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11031110,
+          "source_name": "碎心勤务员",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11032110,
+          "source_name": "无聊顾问",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11032310,
+          "source_name": "解谜旋律",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11033110,
+          "source_name": "歌剧助手",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11033310,
+          "source_name": "诺茵华薇儿的审讯",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11034110,
+          "source_name": "迷歌侦探·诺茵华薇儿",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11041110,
+          "source_name": "天噬暴行者",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11042110,
+          "source_name": "天噬运货人",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11043310,
+          "source_name": "俯瞰的目光",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11051110,
+          "source_name": "告别入殓师",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11052110,
+          "source_name": "永住守墓人",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11052310,
+          "source_name": "听取遗言",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11054110,
+          "source_name": "残思侦探·诺克坦",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11061110,
+          "source_name": "地害加工者",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11063310,
+          "source_name": "徒然的证言",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11071110,
+          "source_name": "人灭执事",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11072110,
+          "source_name": "人灭富豪",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11072310,
+          "source_name": "毁灭怪腕",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11073110,
+          "source_name": "人灭绅士",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11073310,
+          "source_name": "最凶恶的收容",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 11074110,
+          "source_name": "人灭三恶·兰佩吉",
+          "referenced_name": "神域的物证"
+        },
+        {
+          "source_card_id": 90001210,
+          "source_name": "神域的物证",
+          "referenced_name": "神域的物证"
+        }
+      ],
+      "authored_producers": [
+        {
+          "source_card_id": 11001110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11002110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11002210,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11003110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11011110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11012310,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11013110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11021110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11022110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11023310,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11031110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11032110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11032310,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11033310,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11034110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11041110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11042110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11043310,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11051110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11051110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11052110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11052310,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11052310,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11061110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11063310,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "emblems"
+        },
+        {
+          "source_card_id": 11071110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11072110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11072310,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "listeners"
+        },
+        {
+          "source_card_id": 11073110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11073310,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "listeners"
+        },
+        {
+          "source_card_id": 11074110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "listeners"
+        }
+      ],
+      "has_authored_behavior": true,
+      "explicit_coverage": "exact",
+      "keyword_only_text": false,
+      "abilities": [
+        {
+          "keyword": "策动",
+          "status": "implemented"
+        }
+      ],
+      "skill_texts": [
+        "【<color=Keyword>证据</color>】\n<hr>费用1【<color=Keyword>启动</color>】抽取1张卡牌。使自己的战场上的证据-1。"
+      ]
     },
     {
       "card_id": 90004110,
@@ -328,6 +716,26 @@
           "source_card_id": 10812110,
           "source_name": "太古的妖精·露芙蕾",
           "referenced_name": "妖精"
+        },
+        {
+          "source_card_id": 10912110,
+          "source_name": "根延潜伏者",
+          "referenced_name": "妖精"
+        },
+        {
+          "source_card_id": 10912310,
+          "source_name": "绿伞会两大招牌",
+          "referenced_name": "妖精"
+        },
+        {
+          "source_card_id": 11011310,
+          "source_name": "自然的再生",
+          "referenced_name": "妖精"
+        },
+        {
+          "source_card_id": 11012120,
+          "source_name": "花园精灵",
+          "referenced_name": "妖精"
         }
       ],
       "authored_producers": [
@@ -462,6 +870,30 @@
           "entry_kind": "summon",
           "rule_file": "real_listener_spellboost_followup_batch.json",
           "rule_group": "listeners"
+        },
+        {
+          "source_card_id": 10912110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10912310,
+          "entry_kind": "add_card",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11011310,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11012120,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
         }
       ],
       "has_authored_behavior": false,
@@ -606,6 +1038,16 @@
           "source_card_id": 10714120,
           "source_name": "冰界鹿王",
           "referenced_name": "森林的奥秘"
+        },
+        {
+          "source_card_id": 10912310,
+          "source_name": "绿伞会两大招牌",
+          "referenced_name": "森林的奥秘"
+        },
+        {
+          "source_card_id": 11012120,
+          "source_name": "花园精灵",
+          "referenced_name": "森林的奥秘"
         }
       ],
       "authored_producers": [
@@ -637,6 +1079,18 @@
           "source_card_id": 10714120,
           "entry_kind": "add_card",
           "rule_file": "real_crest_listener_burst_existing_fifth_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10912310,
+          "entry_kind": "add_card",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11012120,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
           "rule_group": "rules"
         }
       ],
@@ -1022,6 +1476,21 @@
           "source_card_id": 10821130,
           "source_name": "悠久的骑士·莎夏",
           "referenced_name": "铁甲骑士"
+        },
+        {
+          "source_card_id": 10921310,
+          "source_name": "方阵",
+          "referenced_name": "铁甲骑士"
+        },
+        {
+          "source_card_id": 10922120,
+          "source_name": "凶猛指挥官",
+          "referenced_name": "铁甲骑士"
+        },
+        {
+          "source_card_id": 11021310,
+          "source_name": "突击号令",
+          "referenced_name": "铁甲骑士"
         }
       ],
       "authored_producers": [
@@ -1096,6 +1565,24 @@
           "entry_kind": "summon",
           "rule_file": "real_royal_bishop_existing_primitives_batch.json",
           "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10921310,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10922120,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11021310,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
         }
       ],
       "has_authored_behavior": false,
@@ -1136,6 +1623,92 @@
       "skill_texts": []
     },
     {
+      "card_id": 90021210,
+      "name": "令人战栗的海盗旗",
+      "class_name": "皇家护卫",
+      "card_type": "护符",
+      "card_set_id": 90000,
+      "is_collectible": false,
+      "support_level": "unsupported",
+      "category": "entry_behavior_complete",
+      "reason": "Executable entry exists and behavior is vanilla, fully implemented keyword-only, or explicitly audited exact.",
+      "database_sources": [
+        {
+          "source_card_id": 10921110,
+          "source_name": "海域斥候",
+          "referenced_name": "令人战栗的海盗旗"
+        },
+        {
+          "source_card_id": 10922110,
+          "source_name": "漩涡炮手",
+          "referenced_name": "令人战栗的海盗旗"
+        },
+        {
+          "source_card_id": 10923110,
+          "source_name": "波涛副船长",
+          "referenced_name": "令人战栗的海盗旗"
+        },
+        {
+          "source_card_id": 10923310,
+          "source_name": "黄金时代",
+          "referenced_name": "令人战栗的海盗旗"
+        },
+        {
+          "source_card_id": 10924110,
+          "source_name": "逆行的罪人·巴巴洛丝",
+          "referenced_name": "令人战栗的海盗旗"
+        }
+      ],
+      "authored_producers": [
+        {
+          "source_card_id": 10921110,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10922110,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10923110,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10923310,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10924110,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        }
+      ],
+      "has_authored_behavior": true,
+      "explicit_coverage": "exact",
+      "keyword_only_text": false,
+      "abilities": [
+        {
+          "keyword": "倒数",
+          "status": "partial"
+        },
+        {
+          "keyword": "谢幕曲",
+          "status": "partial"
+        }
+      ],
+      "skill_texts": [
+        "【<color=Keyword>吟唱</color>_7】\n自己使用法术时，本护符的倒计数-1。\n【<color=Keyword>谢幕曲</color>】对对手的主战者造成2点伤害。"
+      ]
+    },
+    {
       "card_id": 90021310,
       "name": "黄金短剑",
       "class_name": "皇家护卫",
@@ -1165,6 +1738,16 @@
           "source_card_id": 10324120,
           "source_name": "空绝的显现·奥克托丽丝",
           "referenced_name": "黄金短剑"
+        },
+        {
+          "source_card_id": 10923110,
+          "source_name": "波涛副船长",
+          "referenced_name": "黄金短剑"
+        },
+        {
+          "source_card_id": 11024120,
+          "source_name": "千金大参谋·阿尔梅莉洁",
+          "referenced_name": "黄金短剑"
         }
       ],
       "authored_producers": [
@@ -1191,6 +1774,18 @@
           "entry_kind": "add_card",
           "rule_file": "real_generated_distributed_damage_crest_batch.json",
           "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10923110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11024120,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "emblems"
         }
       ],
       "has_authored_behavior": true,
@@ -1226,6 +1821,16 @@
           "source_card_id": 10323110,
           "source_name": "篡夺的团结者",
           "referenced_name": "黄金之杯"
+        },
+        {
+          "source_card_id": 10922110,
+          "source_name": "漩涡炮手",
+          "referenced_name": "黄金之杯"
+        },
+        {
+          "source_card_id": 11024120,
+          "source_name": "千金大参谋·阿尔梅莉洁",
+          "referenced_name": "黄金之杯"
         }
       ],
       "authored_producers": [
@@ -1246,6 +1851,18 @@
           "entry_kind": "add_card",
           "rule_file": "real_existing_primitives_fourth_completion_batch.json",
           "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10922110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11024120,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "emblems"
         }
       ],
       "has_authored_behavior": true,
@@ -1281,6 +1898,11 @@
           "source_card_id": 10323110,
           "source_name": "篡夺的团结者",
           "referenced_name": "黄金之靴"
+        },
+        {
+          "source_card_id": 10921110,
+          "source_name": "海域斥候",
+          "referenced_name": "黄金之靴"
         }
       ],
       "authored_producers": [
@@ -1300,6 +1922,12 @@
           "source_card_id": 10323110,
           "entry_kind": "add_card",
           "rule_file": "real_existing_primitives_fourth_completion_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10921110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation09.json",
           "rule_group": "rules"
         }
       ],
@@ -1341,6 +1969,16 @@
           "source_card_id": 10324120,
           "source_name": "空绝的显现·奥克托丽丝",
           "referenced_name": "黄金项链"
+        },
+        {
+          "source_card_id": 10923110,
+          "source_name": "波涛副船长",
+          "referenced_name": "黄金项链"
+        },
+        {
+          "source_card_id": 11021120,
+          "source_name": "宝石淑女",
+          "referenced_name": "黄金项链"
         }
       ],
       "authored_producers": [
@@ -1360,6 +1998,18 @@
           "source_card_id": 10324120,
           "entry_kind": "add_card",
           "rule_file": "real_generated_distributed_damage_crest_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10923110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11021120,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
           "rule_group": "rules"
         }
       ],
@@ -1411,6 +2061,11 @@
           "source_card_id": 10822110,
           "source_name": "越狱者·卡婕",
           "referenced_name": "闪耀的金币"
+        },
+        {
+          "source_card_id": 11024120,
+          "source_name": "千金大参谋·阿尔梅莉洁",
+          "referenced_name": "闪耀的金币"
         }
       ],
       "authored_producers": [
@@ -1448,6 +2103,12 @@
           "source_card_id": 10822110,
           "entry_kind": "add_card",
           "rule_file": "real_royal_rune_bishop_mixed_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11024120,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
           "rule_group": "rules"
         }
       ],
@@ -1682,6 +2343,16 @@
           "source_card_id": 10532310,
           "source_name": "魔猫戏法",
           "referenced_name": "泥尘巨像"
+        },
+        {
+          "source_card_id": 10931310,
+          "source_name": "过度反应",
+          "referenced_name": "泥尘巨像"
+        },
+        {
+          "source_card_id": 11031310,
+          "source_name": "工坊搬迁",
+          "referenced_name": "泥尘巨像"
         }
       ],
       "authored_producers": [
@@ -1707,6 +2378,12 @@
           "source_card_id": 10532310,
           "entry_kind": "summon",
           "rule_file": "real_random_same_name_cost_thirteenth_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11031310,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
           "rule_group": "rules"
         }
       ],
@@ -1761,6 +2438,11 @@
           "source_card_id": 10834120,
           "source_name": "灾难言灵·洋荷",
           "referenced_name": "守护者巨像"
+        },
+        {
+          "source_card_id": 11032120,
+          "source_name": "风暴支配者",
+          "referenced_name": "守护者巨像"
         }
       ],
       "authored_producers": [
@@ -1804,6 +2486,12 @@
           "source_card_id": 10834120,
           "entry_kind": "summon",
           "rule_file": "real_summon_output_trait_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11032120,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
           "rule_group": "rules"
         }
       ],
@@ -1936,7 +2624,63 @@
       "support_level": "unsupported",
       "category": "entry_behavior_complete",
       "reason": "Executable entry exists and behavior is vanilla, fully implemented keyword-only, or explicitly audited exact.",
-      "database_sources": [],
+      "database_sources": [
+        {
+          "source_card_id": 10031210,
+          "source_name": "魔女的炼金炉",
+          "referenced_name": "大地之魔片"
+        },
+        {
+          "source_card_id": 10531110,
+          "source_name": "创造魔法师",
+          "referenced_name": "大地之魔片"
+        },
+        {
+          "source_card_id": 10532310,
+          "source_name": "魔猫戏法",
+          "referenced_name": "大地之魔片"
+        },
+        {
+          "source_card_id": 10731120,
+          "source_name": "小型怪兽",
+          "referenced_name": "大地之魔片"
+        },
+        {
+          "source_card_id": 10731310,
+          "source_name": "召唤仆从",
+          "referenced_name": "大地之魔片"
+        },
+        {
+          "source_card_id": 10732110,
+          "source_name": "迷人怪兽",
+          "referenced_name": "大地之魔片"
+        },
+        {
+          "source_card_id": 10732120,
+          "source_name": "甜蜜猎食者",
+          "referenced_name": "大地之魔片"
+        },
+        {
+          "source_card_id": 10732310,
+          "source_name": "暴食的零嘴",
+          "referenced_name": "大地之魔片"
+        },
+        {
+          "source_card_id": 10733310,
+          "source_name": "饕餮魔咒",
+          "referenced_name": "大地之魔片"
+        },
+        {
+          "source_card_id": 11031120,
+          "source_name": "戏法女巫",
+          "referenced_name": "大地之魔片"
+        },
+        {
+          "source_card_id": 90031210,
+          "source_name": "大地之魔片",
+          "referenced_name": "大地之魔片"
+        }
+      ],
       "authored_producers": [
         {
           "source_card_id": null,
@@ -2405,6 +3149,11 @@
           "source_card_id": 10141140,
           "source_name": "育龙少女",
           "referenced_name": "炽炎幼龙"
+        },
+        {
+          "source_card_id": 10941310,
+          "source_name": "幼龙闹脾气",
+          "referenced_name": "炽炎幼龙"
         }
       ],
       "authored_producers": [
@@ -2412,6 +3161,12 @@
           "source_card_id": 10141140,
           "entry_kind": "summon",
           "rule_file": "real_token_producer_completion_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10941310,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
           "rule_group": "rules"
         }
       ],
@@ -2941,6 +3696,11 @@
           "source_card_id": 10753110,
           "source_name": "骸骨驯兽师",
           "referenced_name": "骸骨士兵"
+        },
+        {
+          "source_card_id": 11054110,
+          "source_name": "残思侦探·诺克坦",
+          "referenced_name": "骸骨士兵"
         }
       ],
       "authored_producers": [
@@ -3003,6 +3763,12 @@
           "entry_kind": "summon",
           "rule_file": "real_summon_output_trait_batch.json",
           "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11054110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "listeners"
         }
       ],
       "has_authored_behavior": false,
@@ -3214,6 +3980,26 @@
           "source_card_id": 10752310,
           "source_name": "讴歌青春",
           "referenced_name": "怨灵"
+        },
+        {
+          "source_card_id": 10951310,
+          "source_name": "恐怖惊遇",
+          "referenced_name": "怨灵"
+        },
+        {
+          "source_card_id": 11051310,
+          "source_name": "灵魂逃亡",
+          "referenced_name": "怨灵"
+        },
+        {
+          "source_card_id": 11053110,
+          "source_name": "鬼录护士",
+          "referenced_name": "怨灵"
+        },
+        {
+          "source_card_id": 11054110,
+          "source_name": "残思侦探·诺克坦",
+          "referenced_name": "怨灵"
         }
       ],
       "authored_producers": [
@@ -3270,6 +4056,30 @@
           "entry_kind": "summon",
           "rule_file": "real_spellboost_recycle_listener_batch.json",
           "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10951310,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11051310,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11053110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11054110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
         }
       ],
       "has_authored_behavior": true,
@@ -3322,6 +4132,16 @@
           "referenced_name": "腐臭的僵尸"
         },
         {
+          "source_card_id": 10951310,
+          "source_name": "恐怖惊遇",
+          "referenced_name": "腐臭的僵尸"
+        },
+        {
+          "source_card_id": 11052110,
+          "source_name": "永住守墓人",
+          "referenced_name": "腐臭的僵尸"
+        },
+        {
           "source_card_id": 90051140,
           "source_name": "腐臭的僵尸",
           "referenced_name": "腐臭的僵尸"
@@ -3356,6 +4176,18 @@
           "source_card_id": 10754120,
           "entry_kind": "summon",
           "rule_file": "real_existing_primitives_fourth_completion_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10951310,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11052110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
           "rule_group": "rules"
         },
         {
@@ -3652,6 +4484,16 @@
           "source_card_id": 10662120,
           "source_name": "飞马骑手",
           "referenced_name": "神圣猎鹰"
+        },
+        {
+          "source_card_id": 10964120,
+          "source_name": "翼天的变貌·奥梅里欧",
+          "referenced_name": "神圣猎鹰"
+        },
+        {
+          "source_card_id": 11062120,
+          "source_name": "有翼奏者",
+          "referenced_name": "神圣猎鹰"
         }
       ],
       "authored_producers": [
@@ -3683,6 +4525,18 @@
           "source_card_id": 10662120,
           "entry_kind": "summon",
           "rule_file": "real_royal_bishop_existing_primitives_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10964120,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "listeners"
+        },
+        {
+          "source_card_id": 11062120,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
           "rule_group": "rules"
         }
       ],
@@ -3719,6 +4573,11 @@
           "source_card_id": 10362220,
           "source_name": "羽翼狮子像",
           "referenced_name": "圣炎猛虎"
+        },
+        {
+          "source_card_id": 10961210,
+          "source_name": "咆哮圣堂",
+          "referenced_name": "圣炎猛虎"
         }
       ],
       "authored_producers": [
@@ -3732,6 +4591,12 @@
           "source_card_id": 10362220,
           "entry_kind": "summon",
           "rule_file": "real_royal_bishop_existing_primitives_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10961210,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
           "rule_group": "rules"
         }
       ],
@@ -3795,6 +4660,94 @@
       ],
       "skill_texts": [
         "【<color=Keyword>疾驰</color>】"
+      ]
+    },
+    {
+      "card_id": 90061140,
+      "name": "地害之兔",
+      "class_name": "主教",
+      "card_type": "随从",
+      "card_set_id": 90000,
+      "is_collectible": false,
+      "support_level": "unsupported",
+      "category": "entry_behavior_complete",
+      "reason": "Executable entry exists and behavior is vanilla, fully implemented keyword-only, or explicitly audited exact.",
+      "database_sources": [
+        {
+          "source_card_id": 11062110,
+          "source_name": "地害驯兽师",
+          "referenced_name": "地害之兔"
+        },
+        {
+          "source_card_id": 11062310,
+          "source_name": "荒废的繁殖",
+          "referenced_name": "地害之兔"
+        },
+        {
+          "source_card_id": 11063110,
+          "source_name": "地害矫正者",
+          "referenced_name": "地害之兔"
+        },
+        {
+          "source_card_id": 11063310,
+          "source_name": "徒然的证言",
+          "referenced_name": "地害之兔"
+        },
+        {
+          "source_card_id": 11064110,
+          "source_name": "地害三恶·拉碧妲赫特",
+          "referenced_name": "地害之兔"
+        }
+      ],
+      "authored_producers": [
+        {
+          "source_card_id": 11062110,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11062310,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11063110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11063310,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11064110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11064110,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
+          "rule_group": "emblems"
+        }
+      ],
+      "has_authored_behavior": true,
+      "explicit_coverage": "exact",
+      "keyword_only_text": false,
+      "abilities": [
+        {
+          "keyword": "谢幕曲",
+          "status": "partial"
+        }
+      ],
+      "skill_texts": [
+        "本随从进入战场时，使自己的手牌中的随机1张费用最小的卡牌消失。本随从进化。\n<hr>【<color=Keyword>谢幕曲</color>】对对手的主战者造成2点伤害。"
       ]
     },
     {
@@ -3994,6 +4947,11 @@
           "source_card_id": 10571110,
           "source_name": "舞台缔造者",
           "referenced_name": "悬丝傀儡"
+        },
+        {
+          "source_card_id": 10972120,
+          "source_name": "刀线客",
+          "referenced_name": "悬丝傀儡"
         }
       ],
       "authored_producers": [
@@ -4031,6 +4989,12 @@
           "source_card_id": 10571110,
           "entry_kind": "summon",
           "rule_file": "real_portal_artifact_listener_followup_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10972120,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
           "rule_group": "rules"
         }
       ],
@@ -4092,6 +5056,16 @@
           "source_card_id": 10571110,
           "source_name": "舞台缔造者",
           "referenced_name": "改良型·悬丝傀儡"
+        },
+        {
+          "source_card_id": 10972120,
+          "source_name": "刀线客",
+          "referenced_name": "改良型·悬丝傀儡"
+        },
+        {
+          "source_card_id": 11071310,
+          "source_name": "组装失败",
+          "referenced_name": "改良型·悬丝傀儡"
         }
       ],
       "authored_producers": [
@@ -4136,6 +5110,18 @@
           "entry_kind": "summon",
           "rule_file": "real_portal_artifact_listener_followup_batch.json",
           "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10972120,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11071310,
+          "entry_kind": "add_card",
+          "rule_file": "rotation10.json",
+          "rule_group": "rules"
         }
       ],
       "has_authored_behavior": true,
@@ -4176,6 +5162,11 @@
           "source_card_id": 10874120,
           "source_name": "你的前辈·欧丝",
           "referenced_name": "解析的创造物"
+        },
+        {
+          "source_card_id": 10971120,
+          "source_name": "双子无人机少女",
+          "referenced_name": "解析的创造物"
         }
       ],
       "authored_producers": [
@@ -4195,6 +5186,12 @@
           "source_card_id": 10874120,
           "entry_kind": "add_card",
           "rule_file": "real_generated_entry_listener_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10971120,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
           "rule_group": "rules"
         }
       ],
@@ -4241,6 +5238,11 @@
           "source_card_id": 10872110,
           "source_name": "人造的馈赠·蕾拉",
           "referenced_name": "古老的创造物"
+        },
+        {
+          "source_card_id": 11072120,
+          "source_name": "发射器猫人",
+          "referenced_name": "古老的创造物"
         }
       ],
       "authored_producers": [
@@ -4272,6 +5274,12 @@
           "source_card_id": 10872110,
           "entry_kind": "add_card",
           "rule_file": "real_generated_hand_last_words_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11072120,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
           "rule_group": "rules"
         }
       ],
@@ -4313,6 +5321,11 @@
           "source_card_id": 10773110,
           "source_name": "狂野播报员",
           "referenced_name": "神秘的创造物"
+        },
+        {
+          "source_card_id": 10971310,
+          "source_name": "次元选定",
+          "referenced_name": "神秘的创造物"
         }
       ],
       "authored_producers": [
@@ -4332,6 +5345,12 @@
           "source_card_id": 10773110,
           "entry_kind": "summon",
           "rule_file": "real_generated_entry_listener_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 10971310,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
           "rule_group": "rules"
         }
       ],
@@ -4683,6 +5702,16 @@
       "reason": "Executable entry exists and behavior is vanilla, fully implemented keyword-only, or explicitly audited exact.",
       "database_sources": [
         {
+          "source_card_id": 10071110,
+          "source_name": "炮击猫兽人",
+          "referenced_name": "攻击创造物"
+        },
+        {
+          "source_card_id": 10071310,
+          "source_name": "来自异次元的枪击",
+          "referenced_name": "攻击创造物"
+        },
+        {
           "source_card_id": 10172110,
           "source_name": "抗争领袖·露琪娜",
           "referenced_name": "攻击创造物"
@@ -4695,6 +5724,11 @@
         {
           "source_card_id": 10471130,
           "source_name": "报恩工匠·艾萨克",
+          "referenced_name": "攻击创造物"
+        },
+        {
+          "source_card_id": 11072120,
+          "source_name": "发射器猫人",
           "referenced_name": "攻击创造物"
         },
         {
@@ -4720,6 +5754,12 @@
           "source_card_id": 10471130,
           "entry_kind": "add_card",
           "rule_file": "real_portal_artifact_listener_followup_batch.json",
+          "rule_group": "rules"
+        },
+        {
+          "source_card_id": 11072120,
+          "entry_kind": "summon",
+          "rule_file": "rotation10.json",
           "rule_group": "rules"
         },
         {
@@ -4757,6 +5797,16 @@
       "category": "entry_behavior_complete",
       "reason": "Executable entry exists and behavior is vanilla, fully implemented keyword-only, or explicitly audited exact.",
       "database_sources": [
+        {
+          "source_card_id": 10071310,
+          "source_name": "来自异次元的枪击",
+          "referenced_name": "城堡创造物"
+        },
+        {
+          "source_card_id": 10072110,
+          "source_name": "电鞭手",
+          "referenced_name": "城堡创造物"
+        },
         {
           "source_card_id": 10171120,
           "source_name": "钢铁佣兵·迪尔克",
@@ -4864,8 +5914,28 @@
       "reason": "Executable entry exists and behavior is vanilla, fully implemented keyword-only, or explicitly audited exact.",
       "database_sources": [
         {
+          "source_card_id": 10071110,
+          "source_name": "炮击猫兽人",
+          "referenced_name": "毁灭创造物α"
+        },
+        {
+          "source_card_id": 10071310,
+          "source_name": "来自异次元的枪击",
+          "referenced_name": "毁灭创造物α"
+        },
+        {
+          "source_card_id": 10072110,
+          "source_name": "电鞭手",
+          "referenced_name": "毁灭创造物α"
+        },
+        {
           "source_card_id": 10671120,
           "source_name": "聪明的创造者",
+          "referenced_name": "毁灭创造物α"
+        },
+        {
+          "source_card_id": 11072120,
+          "source_name": "发射器猫人",
           "referenced_name": "毁灭创造物α"
         },
         {
@@ -4924,8 +5994,33 @@
       "reason": "Executable entry exists and behavior is vanilla, fully implemented keyword-only, or explicitly audited exact.",
       "database_sources": [
         {
+          "source_card_id": 10071110,
+          "source_name": "炮击猫兽人",
+          "referenced_name": "毁灭创造物β"
+        },
+        {
+          "source_card_id": 10071310,
+          "source_name": "来自异次元的枪击",
+          "referenced_name": "毁灭创造物β"
+        },
+        {
+          "source_card_id": 10072110,
+          "source_name": "电鞭手",
+          "referenced_name": "毁灭创造物β"
+        },
+        {
           "source_card_id": 10572110,
           "source_name": "新时代地理学者",
+          "referenced_name": "毁灭创造物β"
+        },
+        {
+          "source_card_id": 10671120,
+          "source_name": "聪明的创造者",
+          "referenced_name": "毁灭创造物β"
+        },
+        {
+          "source_card_id": 11072120,
+          "source_name": "发射器猫人",
           "referenced_name": "毁灭创造物β"
         },
         {
@@ -4984,8 +6079,33 @@
       "reason": "Executable entry exists and behavior is vanilla, fully implemented keyword-only, or explicitly audited exact.",
       "database_sources": [
         {
+          "source_card_id": 10071110,
+          "source_name": "炮击猫兽人",
+          "referenced_name": "毁灭创造物γ"
+        },
+        {
+          "source_card_id": 10071310,
+          "source_name": "来自异次元的枪击",
+          "referenced_name": "毁灭创造物γ"
+        },
+        {
+          "source_card_id": 10072110,
+          "source_name": "电鞭手",
+          "referenced_name": "毁灭创造物γ"
+        },
+        {
           "source_card_id": 10371120,
           "source_name": "音速飞行兵",
+          "referenced_name": "毁灭创造物γ"
+        },
+        {
+          "source_card_id": 10671120,
+          "source_name": "聪明的创造者",
+          "referenced_name": "毁灭创造物γ"
+        },
+        {
+          "source_card_id": 11072120,
+          "source_name": "发射器猫人",
           "referenced_name": "毁灭创造物γ"
         },
         {
@@ -5043,6 +6163,31 @@
       "category": "entry_behavior_complete",
       "reason": "Executable entry exists and behavior is vanilla, fully implemented keyword-only, or explicitly audited exact.",
       "database_sources": [
+        {
+          "source_card_id": 10071110,
+          "source_name": "炮击猫兽人",
+          "referenced_name": "卓越创造物Ω"
+        },
+        {
+          "source_card_id": 10071310,
+          "source_name": "来自异次元的枪击",
+          "referenced_name": "卓越创造物Ω"
+        },
+        {
+          "source_card_id": 10072110,
+          "source_name": "电鞭手",
+          "referenced_name": "卓越创造物Ω"
+        },
+        {
+          "source_card_id": 10671120,
+          "source_name": "聪明的创造者",
+          "referenced_name": "卓越创造物Ω"
+        },
+        {
+          "source_card_id": 11072120,
+          "source_name": "发射器猫人",
+          "referenced_name": "卓越创造物Ω"
+        },
         {
           "source_card_id": 90073110,
           "source_name": "毁灭创造物α",
@@ -5231,6 +6376,48 @@
       ],
       "skill_texts": [
         "【<color=Keyword>突进</color>】"
+      ]
+    },
+    {
+      "card_id": 90074150,
+      "name": "击针看守",
+      "class_name": "超越者",
+      "card_type": "随从",
+      "card_set_id": 90000,
+      "is_collectible": false,
+      "support_level": "unsupported",
+      "category": "entry_behavior_complete",
+      "reason": "Executable entry exists and behavior is vanilla, fully implemented keyword-only, or explicitly audited exact.",
+      "database_sources": [
+        {
+          "source_card_id": 10974120,
+          "source_name": "弹哭的变貌·艾兹伊甸",
+          "referenced_name": "击针看守"
+        }
+      ],
+      "authored_producers": [
+        {
+          "source_card_id": 10974120,
+          "entry_kind": "summon",
+          "rule_file": "rotation09.json",
+          "rule_group": "rules"
+        }
+      ],
+      "has_authored_behavior": true,
+      "explicit_coverage": "exact",
+      "keyword_only_text": false,
+      "abilities": [
+        {
+          "keyword": "守护",
+          "status": "implemented"
+        },
+        {
+          "keyword": "谢幕曲",
+          "status": "partial"
+        }
+      ],
+      "skill_texts": [
+        "【<color=Keyword>守护</color>】\n【<color=Keyword>谢幕曲</color>】回复自己的主战者2点生命值。"
       ]
     },
     {

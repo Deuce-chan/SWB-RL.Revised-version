@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook, Trigger, _parse_condition, _parse_expression
 from swb.engine.commands import (
@@ -676,7 +676,7 @@ class RoyalRuneBishopMixedDatabaseAuditTests(unittest.TestCase):
             10822110: [90021350],
             10031110: [],
             10331310: [],
-            10531110: [90031120],
+            10531110: [90031210, 90031120],
             10631120: [10002120],
             10633110: [10631110],
             10731110: [],
@@ -728,7 +728,7 @@ class RoyalRuneBishopMixedDatabaseAuditTests(unittest.TestCase):
                     )
 
     def test_batch_cards_have_exact_clause_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in BATCH_CARD_IDS:
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]

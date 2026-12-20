@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook, Trigger
 from swb.engine.commands import Attack, Choose, EndTurn, PlayCard
@@ -171,7 +171,7 @@ class DatabaseAndCoverageTests(unittest.TestCase):
             )
 
     def test_all_eleven_cards_are_exact_with_hash_and_structure(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         self.assertEqual(report["clause_audit_issues"], [])
         for card_id in CARD_IDS:
             with self.subTest(card_id=card_id):

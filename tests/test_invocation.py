@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.abilities import AbilityKeyword
 from swb.engine.card_rules import (
@@ -459,7 +459,7 @@ class InvocationSchemaTests(unittest.TestCase):
 
     def test_schema_rejects_bad_trigger_and_source_or_target_conditions(self):
         invalid = (
-            {"card_id": 100, "trigger": "turn_end"},
+            {"card_id": 100, "trigger": "attack"},
             {"card_id": 100, "conditions": [{"type": "source_evolved"}]},
             {
                 "card_id": 100,
@@ -557,7 +557,7 @@ class RealSandalphonInvocationTests(unittest.TestCase):
         self.assertEqual(len(invoked), 2)
 
     def test_sandalphon_rule_is_exact_after_union_burst_slice(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"]["10404110"]
 
         self.assertEqual(info["coverage"], "covered_exact")

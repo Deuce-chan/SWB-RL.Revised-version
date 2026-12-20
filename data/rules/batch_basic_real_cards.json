@@ -146,8 +146,16 @@
             "card_id": 10052310,
             "trigger": "play",
             "operations": [
-                {"kind": "destroy", "target": "own_unit"},
-                {"kind": "draw", "target": "own_leader", "amount": 2}
+              {
+                "kind": "destroy",
+                "target": "own_unit",
+                "requires_target": true
+              },
+              {
+                "kind": "draw",
+                "target": "own_leader",
+                "amount": 2
+              }
             ]
         },
         {
@@ -159,12 +167,20 @@
             ]
         },
         {
-            "card_id": 10642310,
-            "trigger": "play",
-            "operations": [
-                {"kind": "discard", "target": "own_hand"},
-                {"kind": "destroy", "target": "enemy_unit"}
-            ]
+          "card_id": 10642310,
+          "trigger": "play",
+          "operations": [
+            {
+              "kind": "discard",
+              "target": "own_hand",
+              "requires_target": true
+            },
+            {
+              "kind": "destroy",
+              "target": "enemy_unit",
+              "requires_target": true
+            }
+          ]
         },
         {
             "card_id": 10052110,
@@ -229,14 +245,22 @@
             "card_id": 10012310,
             "trigger": "play",
             "operations": [
-                {"kind": "return_to_hand", "target": "own_board"},
-                {
-                    "kind": "target_exists",
+              {
+                "kind": "return_to_hand",
+                "target": "own_board",
+                "requires_target": true
+              },
+              {
+                "kind": "target_exists",
+                "target": "random_enemy_unit",
+                "then": [
+                  {
+                    "kind": "damage_unit",
                     "target": "random_enemy_unit",
-                    "then": [
-                        {"kind": "damage_unit", "target": "random_enemy_unit", "amount": 2}
-                    ]
-                }
+                    "amount": 2
+                  }
+                ]
+              }
             ]
         },
         {
@@ -309,23 +333,36 @@
             "card_id": 10021310,
             "trigger": "play",
             "operations": [
-                {"kind": "return_to_deck", "target": "own_hand"},
-                {
-                    "kind": "draw_filtered",
-                    "target": "own_leader",
-                    "amount": 2,
-                    "card_type_filter": "随从",
-                    "class_id_filter": 2
-                }
+              {
+                "kind": "return_to_deck",
+                "target": "own_hand",
+                "requires_target": true
+              },
+              {
+                "kind": "draw_filtered",
+                "target": "own_leader",
+                "amount": 2,
+                "card_type_filter": "随从",
+                "class_id_filter": 2
+              }
             ]
         },
         {
             "card_id": 10711310,
             "trigger": "play",
             "operations": [
-                {"kind": "return_to_deck", "target": "own_hand"},
-                {"kind": "return_to_deck", "target": "own_hand"},
-                {"kind": "draw", "target": "own_leader", "amount": 2}
+              {
+                "kind": "return_to_deck",
+                "target": "own_hand",
+                "target_count": 2,
+                "requires_full_target_count": true,
+                "requires_target": true
+              },
+              {
+                "kind": "draw",
+                "target": "own_leader",
+                "amount": 2
+              }
             ]
         },
         {
@@ -354,22 +391,21 @@
             ]
         },
         {
-            "card_id": 10632310,
-            "trigger": "play",
-            "operations": [
-                {
-                    "kind": "destroy",
-                    "target": "own_unit",
-                    "target_card_id_filter": 10631110
-                },
-                {
-                    "kind": "draw_filtered",
-                    "target": "own_leader",
-                    "amount": 2,
-                    "card_type_filter": "随从",
-                    "class_id_filter": 3
-                }
-            ]
+          "card_id": 10632310,
+          "trigger": "play",
+          "operations": [
+            {
+              "kind": "destroy",
+              "target": "own_unit",
+              "target_card_id_filter": 10631110,
+              "requires_target": true
+            },
+            {
+              "kind": "draw",
+              "target": "own_leader",
+              "amount": 2
+            }
+          ]
         },
         {
             "card_id": 10411310,
@@ -394,19 +430,24 @@
             "card_id": 10671310,
             "trigger": "play",
             "operations": [
-                {"kind": "damage_unit", "target": "enemy_unit", "amount": 4},
-                {
-                    "kind": "draw",
-                    "target": "own_leader",
-                    "amount": 1,
-                    "conditions": [
-                        {
-                            "type": "controller_board_has",
-                            "card_type_filter": "随从",
-                            "cost_min": 5
-                        }
-                    ]
-                }
+              {
+                "kind": "damage_unit",
+                "target": "enemy_unit",
+                "amount": 4,
+                "requires_target": true
+              },
+              {
+                "kind": "draw",
+                "target": "own_leader",
+                "amount": 1,
+                "conditions": [
+                  {
+                    "type": "controller_board_has",
+                    "card_type_filter": "随从",
+                    "cost_min": 5
+                  }
+                ]
+              }
             ]
         },
         {
@@ -419,21 +460,44 @@
             ]
         },
         {
-            "card_id": 10531310,
-            "trigger": "play",
-            "operations": [
-                {"kind": "discard", "target": "own_hand"},
-                {"kind": "draw", "target": "own_leader", "amount": 2}
-            ]
+          "card_id": 10531310,
+          "trigger": "play",
+          "operations": [
+            {
+              "kind": "discard",
+              "target": "own_hand",
+              "requires_target": true
+            },
+            {
+              "kind": "draw",
+              "target": "own_leader",
+              "amount": 2
+            }
+          ]
         },
         {
-            "card_id": 10521310,
-            "trigger": "play",
-            "operations": [
-                {"kind": "discard", "target": "own_hand"},
-                {"kind": "damage_unit", "target": "random_enemy_unit", "amount": 3},
-                {"kind": "damage_unit", "target": "random_enemy_unit", "amount": 3}
-            ]
+          "card_id": 10521310,
+          "trigger": "play",
+          "operations": [
+            {
+              "kind": "discard",
+              "target": "own_hand",
+              "requires_target": true,
+              "hand_filter": {
+                "card_type": "法术"
+              }
+            },
+            {
+              "kind": "damage_unit",
+              "target": "random_enemy_unit",
+              "amount": 3
+            },
+            {
+              "kind": "damage_unit",
+              "target": "random_enemy_unit",
+              "amount": 3
+            }
+          ]
         },
         {
             "card_id": 10631310,

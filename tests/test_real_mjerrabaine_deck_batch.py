@@ -7,7 +7,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import (
@@ -391,7 +391,7 @@ class MjerrabaineDatabaseAuditTests(unittest.TestCase):
             )
 
     def test_source_and_token_are_exact_with_executable_producer(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         source = report["classifications"][str(SOURCE_ID)]
         token = report["classifications"][str(TOKEN_ID)]
         self.assertEqual(source["coverage"], "covered_exact")

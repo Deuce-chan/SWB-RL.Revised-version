@@ -14,7 +14,6 @@ from swb.db.repository import CardRepository
 from swb.rl.checkpoint import load_checkpoint, save_checkpoint_atomic
 from swb.rl.evaluation import EvaluationConfig, evaluate
 from swb.rl.fixed_decks import (
-    OFFICIAL_QR_EVOLVE_HAVEN,
     get_fixed_training_deck,
 )
 from swb.rl.ppo import PPOConfig, PPOTrainer
@@ -154,7 +153,7 @@ class EvaluationTests(unittest.TestCase):
 
     def test_fixed_training_deck_is_mirrored_exactly_and_reported(self) -> None:
         trainer = self.make_trainer()
-        recipe = get_fixed_training_deck(OFFICIAL_QR_EVOLVE_HAVEN)
+        recipe = get_fixed_training_deck("rotation_1218_class_6")
         report = evaluate(
             trainer,
             self.snapshot,
@@ -191,13 +190,13 @@ class EvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires class_ids"):
             EvaluationConfig(
                 class_ids=(1,),
-                training_deck=OFFICIAL_QR_EVOLVE_HAVEN,
+                training_deck="rotation_1218_class_6",
             )
 
     def test_historical_opponent_checkpoint_is_hashed_into_suite(self) -> None:
         trainer = self.make_trainer()
         opponent = self.make_trainer()
-        recipe = get_fixed_training_deck(OFFICIAL_QR_EVOLVE_HAVEN)
+        recipe = get_fixed_training_deck("rotation_1218_class_6")
         with tempfile.TemporaryDirectory() as temp_dir:
             checkpoint = Path(temp_dir) / "opponent.pt"
             save_checkpoint_atomic(checkpoint, opponent)
@@ -247,7 +246,7 @@ class EvaluationTests(unittest.TestCase):
             master_seed=5678,
             config=PPOConfig(**common, observation_version="v3"),
         )
-        recipe = get_fixed_training_deck(OFFICIAL_QR_EVOLVE_HAVEN)
+        recipe = get_fixed_training_deck("rotation_1218_class_6")
         with tempfile.TemporaryDirectory() as temp_dir:
             checkpoint = Path(temp_dir) / "v3-opponent.pt"
             save_checkpoint_atomic(checkpoint, opponent)

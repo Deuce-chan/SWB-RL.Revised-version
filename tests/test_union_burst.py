@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.report_rule_coverage import _build_coverage_report, _classify_card
+from scripts.report_rule_coverage import _classify_card
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.abilities import AbilityKeyword
 from swb.engine.card_rules import CardRule, RuleBook, Trigger, _parse_union_burst_definition
@@ -736,7 +737,7 @@ class RealSandalphonUnionBurstTests(unittest.TestCase):
         )
 
     def test_sandalphon_is_exact_in_rule_coverage(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         classification = report["classifications"]["10404110"]
         self.assertEqual(classification["coverage"], "covered_exact")
         self.assertIn("super_skybound_art", classification["reason"])

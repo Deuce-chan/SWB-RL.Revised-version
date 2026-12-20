@@ -4,13 +4,19 @@
       "card_id": 10572310,
       "trigger": "play",
       "operations": [
-        {"kind": "discard", "target": "own_hand"},
+        {
+          "kind": "discard",
+          "target": "own_hand",
+          "requires_target": true
+        },
         {
           "kind": "copy_destroyed_followers_to_hand",
           "target": "own_leader",
           "amount": 2,
           "distinct_card_names": true,
-          "history_filter": {"card_type": "随从"}
+          "history_filter": {
+            "card_type": "随从"
+          }
         }
       ]
     },

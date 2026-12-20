@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook, Trigger
@@ -66,7 +66,7 @@ SOURCE_HASHES = {
     10654110: "a66db86d0d27011134d0708ddc88348d2fe69be1378f54d1ba0d569cdffde370",
     10733110: "88bbe9ddb0333abbf0964695ab325313742cb5c763613a62bfe96943d25fa663",
     10734120: "23916ea38e8ae3496f179d840e068a828268ab0be14a8a34834f64fbed7915f6",
-    10803110: "0540d93eca308f58dfe315bf79fb298d3854584bbbfa6ffa61c361bbaebe9a02",
+    10803110: "30bac56f301bad1c09bbb00c5397f4edc05bae86a329990926c45142b9be734e",
     10842110: "677b3d019705d4197cfd7bcea09877e1b3fe584fd04fffce63fff0af39626f24",
     10844120: "36d247cc628bb3b1a1ca01d422d2a6cfc9fb15b0bb6cbd6381ca0c7e7e078b69",
 }
@@ -297,8 +297,13 @@ class RealExistingPrimitivesSecondCompletionTests(unittest.TestCase):
         amulet = _play(engine, self.repository, 10461210)
         mana_before = engine.players[0].mana
         engine.apply(ActivateAmulet(0, amulet.entity_id))
-        self.assertNotIn(amulet, engine.players[0].board)
+        # Ruling 0010: a targeted 策动 opens selection before the Act fires;
+        # nothing is committed until the target is confirmed.
+        self.assertIn(amulet, engine.players[0].board)
+        self.assertEqual(engine.players[0].mana, mana_before)
+        self.assertIsNotNone(engine.state.pending_choice)
         _choose_entity(engine, target.entity_id)
+        self.assertNotIn(amulet, engine.players[0].board)
         transformed = next(card for card in engine.players[0].board if card.definition.card_id == 10461210)
         self.assertIsInstance(transformed, Amulet)
         self.assertNotEqual(transformed.entity_id, amulet.entity_id)
@@ -729,7 +734,7 @@ class ExistingPrimitivesSecondCompletionAuditTests(unittest.TestCase):
             self.assertIn("Gain 1 max play point", modes[0][4])
 
     def test_all_twelve_cards_have_exact_clause_evidence_and_token_audit_stays_complete(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         coverage_counts = report["summary"]["coverage_counts"]
         clause_counts = report["summary"]["clause_audit_counts"]
         self.assertEqual(coverage_counts["covered_exact"], clause_counts["mapped_exact"])
@@ -751,7 +756,8 @@ class ExistingPrimitivesSecondCompletionAuditTests(unittest.TestCase):
         token_report = _build_token_audit("data/cards.sqlite3", "data/rules")
         token_total = token_report["summary"]["total"]
         token_categories = token_report["summary"]["categories"]
-        self.assertEqual(token_categories["entry_behavior_complete"], token_total)
+        self.assertEqual(token_total, 95)
+        self.assertEqual(token_categories["entry_behavior_complete"], 95)
         self.assertEqual(sum(token_categories.values()), token_total)
         self.assertTrue(all(card["category"] == "entry_behavior_complete" for card in token_report["cards"]))
 

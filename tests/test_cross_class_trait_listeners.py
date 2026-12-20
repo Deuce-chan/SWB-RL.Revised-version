@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook
 from swb.engine.commands import Evolve, PlayCard
@@ -141,7 +141,7 @@ class CrossClassTraitListenerTests(unittest.TestCase):
         self.assertEqual((artifact.definition.tribe_id, artifact.definition.tribe_name), (14, "创造物"))
 
     def test_batch_cards_are_covered_exact(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in (10151110, 10541120, 10771110):
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]

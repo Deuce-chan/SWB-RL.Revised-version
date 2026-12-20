@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook, Trigger
 from swb.engine.commands import ActivateAmulet, Choose, EndTurn, PlayCard
@@ -43,7 +43,7 @@ SOURCE_HASHES = {
     10713310: "fb507edccf4b2d6ed5ed487c22b247efe67fba3e9fe2a5b416d6914d459dadec",
     10233310: "af2da2e610e1cda1dbbcccd840a41b96868296d7cd67ca5a3635a37bd5ef98c8",
     10352210: "4e10101732a5a65bf6bd363018c3c26d25ab15c294413d4fb22fe62772836f96",
-    10633310: "63d2a9136076b0a12cf1c02ee4b889fabf6b37f6a72218f5193dc589e54d491c",
+    10633310: "c2211b05b5d0b5e3a280944c5615f06f049972b766f71a2b676acc7c9ccafffa",
     10413310: "db6839a77c3b0c26e722440d421bfe9f3378532324c041592f9621b3abba1158",
     10332110: "807fa4f4113430557d247bee29ef4faa6dbc0a0cdbe481edce9b5adeb4261232",
     10631110: "7abde1fa8f2c436a6805d99abe026718965b9776b4b5a2dffe05f57cd5b2776f",
@@ -208,7 +208,7 @@ class RealSpellAmuletCrestBehaviorTests(unittest.TestCase):
         self.assertEqual(self.rulebook.activation_for(10352210).cost, 1)
         self.assertEqual(
             [mode.mode_id for mode in self.rulebook.modes_for(10633310)],
-            ["enhance_5"],
+            ["enhance_6"],
         )
         self.assertEqual(
             self.rulebook.intrinsic_keywords_for(10631110),
@@ -397,7 +397,7 @@ class RealSpellAmuletCrestBehaviorTests(unittest.TestCase):
         _put_unit(enhance, 0, _card(23600))
         _put_unit(enhance, 0, _card(23601))
         _put_unit(enhance, 0, _card(23602))
-        _play(enhance, self.repository, 10633310, mode_id="enhance_5")
+        _play(enhance, self.repository, 10633310, mode_id="enhance_6")
         spawned = [
             unit
             for unit in enhance.players[0].board
@@ -485,7 +485,7 @@ class RealSpellAmuletCrestBehaviorTests(unittest.TestCase):
         env.players[0].mana = env.players[0].max_mana = 10
         _put_hand(env.core, self.repository.get(10633310))
         normal = PlayCard(0, 0)
-        enhance = PlayCard(0, 0, mode_id="enhance_5")
+        enhance = PlayCard(0, 0, mode_id="enhance_6")
         self.assertFalse(env.action_mask()[env._encode_command(normal)])
         self.assertTrue(env.action_mask()[env._encode_command(enhance)])
 
@@ -518,8 +518,8 @@ class SpellAmuletCrestDatabaseAuditTests(unittest.TestCase):
             10412310: [10412310],
             10441310: [],
             10451310: [],
-            10712310: [10713310],
-            10713310: [10712310],
+            10712310: [10713310, 10712310],
+            10713310: [10712310, 10713310],
             10233310: [],
             10352210: [],
             10633310: [10631110],
@@ -568,7 +568,7 @@ class SpellAmuletCrestDatabaseAuditTests(unittest.TestCase):
                     )
 
     def test_batch_cards_have_exact_clause_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in BATCH_CARD_IDS:
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]
@@ -580,7 +580,8 @@ class SpellAmuletCrestDatabaseAuditTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     info["clause_audit"]["test_evidence"],
-                    ["tests/test_real_spell_amulet_crest_batch.py"],
+                    ["tests/test_real_spell_amulet_crest_batch.py"]
+                    + (["tests/test_balance7.py"] if card_id in (10514110, 10533110, 10544120, 10632310, 10633310) else []),
                 )
 
 

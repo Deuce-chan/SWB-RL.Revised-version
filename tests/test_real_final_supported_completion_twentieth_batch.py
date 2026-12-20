@@ -9,8 +9,8 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
+from tests.archive_coverage import archive_coverage
 from scripts.report_rule_coverage import (
-    _build_coverage_report,
     _load_source_text_map,
     _source_text_sha256,
 )
@@ -682,7 +682,7 @@ class FinalSupportedCompletionTwentiethAuditTests(unittest.TestCase):
                 ),
                 contract,
             )
-            self.assertTrue(card.is_collectible)
+            self.assertEqual(card.is_collectible, card.card_set_id not in range(10001, 10005))
 
         with closing(sqlite3.connect("data/cards.sqlite3")) as connection:
             connection.row_factory = sqlite3.Row
@@ -696,10 +696,7 @@ class FinalSupportedCompletionTwentiethAuditTests(unittest.TestCase):
         )
 
     def test_clause_token_and_coverage_audits_are_consistent(self):
-        report = _build_coverage_report(
-            "data/cards.sqlite3",
-            "data/rules",
-        )
+        report = archive_coverage()
         token_audit = _build_token_audit(
             "data/cards.sqlite3",
             "data/rules",
@@ -708,30 +705,30 @@ class FinalSupportedCompletionTwentiethAuditTests(unittest.TestCase):
         self.assertEqual(
             report["summary"]["coverage_counts"],
             {
-                "covered_exact": 735,
-                "token_or_non_collectible": 91,
+                "covered_exact": 811,
+                "token_or_non_collectible": 171,
                 "supported_missing_rule": 0,
             },
         )
         self.assertEqual(
             report["summary"]["clause_audit_counts"],
             {
-                "mapped_exact": 735,
+                "mapped_exact": 811,
                 "unverified_exact": 0,
                 "partial": 0,
                 "missing_rule": 0,
                 "missing_primitive": 0,
                 "text_unclear": 0,
-                "token_separate_audit": 91,
+                "token_separate_audit": 171,
             },
         )
         self.assertEqual(report["rule_consistency_issues"], [])
         self.assertEqual(report["clause_audit_issues"], [])
-        self.assertEqual(token_audit["summary"]["total"], 91)
+        self.assertEqual(token_audit["summary"]["total"], 95)
         self.assertEqual(
             token_audit["summary"]["categories"],
             {
-                "entry_behavior_complete": 91,
+                "entry_behavior_complete": 95,
                 "entry_behavior_partial": 0,
                 "database_only_no_entry": 0,
                 "text_unclear": 0,

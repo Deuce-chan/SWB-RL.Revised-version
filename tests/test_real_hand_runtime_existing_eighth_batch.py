@@ -7,8 +7,8 @@ import sqlite3
 import unittest
 from contextlib import closing
 
+from tests.archive_coverage import archive_coverage
 from scripts.report_rule_coverage import (
-    _build_coverage_report,
     _load_source_text_map,
     _source_text_sha256,
 )
@@ -553,7 +553,7 @@ class HandRuntimeEighthDatabaseAuditTests(unittest.TestCase):
                     )
 
     def test_all_cards_are_exact_with_direct_clause_and_token_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         self.assertEqual(report["clause_audit_issues"], [])
         for card_id in CARD_IDS:
             with self.subTest(card_id=card_id):
@@ -567,7 +567,7 @@ class HandRuntimeEighthDatabaseAuditTests(unittest.TestCase):
         token_audit = _build_token_audit("data/cards.sqlite3", "data/rules")
         self.assertEqual(
             token_audit["summary"]["categories"]["entry_behavior_complete"],
-            91,
+            95,
         )
         for token_id in (90021120, 90071110):
             token = next(

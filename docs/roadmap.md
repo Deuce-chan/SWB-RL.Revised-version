@@ -1906,3 +1906,20 @@ python -m scripts.rl_mixed_match --output data/rl_mixed_match.log
 ```
 
 Use 1000 self-play games for broad shared-engine changes.
+
+## Rotation validation (2026-12-18)
+
+- The local pack selection in `data/rotation_packs.json` includes Basic and sets 5 through 10. Generate an isolated database and report with `python -m scripts.rotation_snapshot data/rotation_packs.json NEW_DIRECTORY`. Changing the file alone does not change the live database.
+- The current snapshot has 516 collectible IDs including Storm Blast (10131320). Its exception in swb/db/repository.py applies when pack 10 is selected. The 440 candidates exclude all 76 set 10 cards. A candidate has rule evidence, which does not guarantee every interaction is correct. Provisional user ruling for 10941110, 10942110, 10943110, 10943310 and 10944110: destruction of the attacker after declaration but before combat does not count as a leader attack. Preserve earlier resolved attacks in the same turn. See tests.test_dragon_interrupted.
+- After a fresh import of this snapshot, `python -m scripts.restore_rotation_references` restores links using the local pre-rotation and portal backups. It refuses to overwrite divergent rows. Rebuild coverage and token reports before training.
+- Token reports count set 90000 only. The two unresolved entries are 90001210 and 90061140. The mixed-match smoke test samples class-valid decks from the active catalog.
+- Run `python -m unittest tests.test_rotation09 tests.test_balance7 tests.test_rotation_snapshot tests.test_rotation_catalog tests.test_dragon_interrupted tests.test_evidence -v` for the targeted rotation checks. Historical batch tests using `tests.archive_coverage` select Basic through set 9 in a temporary database only. Other legacy tests still assume the original pool, old decks, or external checkpoints.
+- The balance and discard checks cover normal and super evolution, empty hands, required discard counts, optional act, and nested automatic choices. Refresh the current catalog tests when changing the selected rotation.
+
+### Rotation-specific verification
+
+The seven rotation_1218_class decks are local test samples. Filter registered decks through the active catalog before sampling. The 227-card closure covers these decks and their references. The full-pool gate must still fail until every rotation card is ready. Keep missing archived models visible as errors. Never substitute a newly trained checkpoint for a historical one.
+
+The current reports are stored under data/reports/rotation_1218. The older reports under data/reports/card_bug_audit are frozen. Use the current catalog for new training. Replays of the archived SWB-CARD-0008 failure use the original data and compare the current engine's result separately from the historical state hash.
+
+User rulings cover the three-step repeating amulet trigger, damage before self-destruction on Trident Act, optional targets for amulet entry and Act, mandatory selected targets for spells, and the no-sacrifice branch of 10653110. Evidence is amulet trait 21. Each entry needs a free slot, starts at one, banishes the previous Evidence and inherits its remaining count. The new entity may Act once during that turn. Spending the final stack destroys it. 11003210 heals two on banishment only. Its set 10 interactions remain outside the training catalog.

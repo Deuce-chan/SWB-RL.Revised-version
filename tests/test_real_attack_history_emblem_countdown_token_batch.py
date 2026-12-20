@@ -9,7 +9,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import (
@@ -410,7 +410,7 @@ class AttackHistoryEmblemCountdownDatabaseAuditTests(unittest.TestCase):
             )
 
     def test_both_cards_are_exact_and_token_has_executable_producer(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in (SOURCE_ID, TOKEN_ID):
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]

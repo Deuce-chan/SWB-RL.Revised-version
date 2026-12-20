@@ -28,6 +28,7 @@ class SourceRelation(str, Enum):
 LISTENER_EVENT_TYPES = frozenset({
     EventType.AMULET_ACTIVATED,
     EventType.CARD_DRAWN,
+    EventType.CARD_BANISHED,
     EventType.CARD_DISCARDED,
     EventType.CARD_FUSED,
     EventType.FOLLOWER_SUMMONED,
@@ -128,8 +129,18 @@ class CardListenerDefinition:
     source_relation: SourceRelation = SourceRelation.ANY
     once_per_turn: bool = False
     max_activations: int | None = None
+    activation_cycle_length: int | None = None
+
+    def activation_step(self, count: int) -> int:
+        """Return the one-based effect step without resetting event history."""
+        if self.activation_cycle_length is None:
+            return count
+        return 1 + (count - 1) % self.activation_cycle_length
 
     def __post_init__(self) -> None:
+        cycle = self.activation_cycle_length
+        if cycle is not None and (type(cycle) is not int or cycle < 1):
+            raise ValueError("listener activation_cycle_length must be a positive integer")
         if self.card_id <= 0:
             raise ValueError("listener card_id must be positive")
         if self.event not in LISTENER_EVENT_TYPES:

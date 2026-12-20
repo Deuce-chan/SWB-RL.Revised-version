@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.abilities import AbilityKeyword
 from swb.engine.card_rules import CardRule, RuleBook, Trigger, _parse_operation
@@ -977,7 +977,7 @@ class RealMegSuperEvolutionTests(unittest.TestCase):
         )
 
     def test_meg_rule_is_exact_with_structured_ward_listener(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"]["10443110"]
         self.assertEqual(info["coverage"], "covered_exact")
         self.assertIn("守护", info["rule_metadata"]["implemented_text"])

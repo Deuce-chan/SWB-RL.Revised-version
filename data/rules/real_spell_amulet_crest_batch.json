@@ -252,9 +252,25 @@
               "id": "storm_spawn",
               "label": "召唤1个天晶魔手，使其+1/+0并获得疾驰",
               "operations": [
-                {"kind": "summon", "target": "own_leader", "card_id": 10631110, "target_key": "storm_spawn"},
-                {"kind": "buff_unit", "target": "previous_target", "target_key": "storm_spawn", "amount": 1, "secondary_amount": 0},
-                {"kind": "add_keyword", "target": "previous_target", "target_key": "storm_spawn", "keyword": "疾驰"}
+                {
+                  "kind": "summon",
+                  "target": "own_leader",
+                  "card_id": 10631110,
+                  "target_key": "storm_spawn"
+                },
+                {
+                  "kind": "buff_unit",
+                  "target": "previous_target",
+                  "target_key": "storm_spawn",
+                  "amount": 1,
+                  "secondary_amount": 0
+                },
+                {
+                  "kind": "add_keyword",
+                  "target": "previous_target",
+                  "target_key": "storm_spawn",
+                  "keyword": "疾驰"
+                }
               ]
             },
             {
@@ -266,8 +282,19 @@
                   "target": "own_leader",
                   "amount": 2,
                   "operations": [
-                    {"kind": "summon", "target": "own_leader", "card_id": 10631110, "target_key": "two_spawns"},
-                    {"kind": "buff_unit", "target": "previous_target", "target_key": "two_spawns", "amount": 1, "secondary_amount": 0}
+                    {
+                      "kind": "summon",
+                      "target": "own_leader",
+                      "card_id": 10631110,
+                      "target_key": "two_spawns"
+                    },
+                    {
+                      "kind": "buff_unit",
+                      "target": "previous_target",
+                      "target_key": "two_spawns",
+                      "amount": 1,
+                      "secondary_amount": 0
+                    }
                   ]
                 }
               ]
@@ -277,21 +304,48 @@
       ],
       "play_modes": [
         {
-          "id": "enhance_5",
+          "id": "enhance_6",
           "type": "enhance",
-          "cost": 5,
+          "cost": 6,
           "replace_base_operations": true,
           "operations": [
-            {"kind": "summon", "target": "own_leader", "card_id": 10631110, "target_key": "storm_spawn"},
-            {"kind": "buff_unit", "target": "previous_target", "target_key": "storm_spawn", "amount": 1, "secondary_amount": 0},
-            {"kind": "add_keyword", "target": "previous_target", "target_key": "storm_spawn", "keyword": "疾驰"},
+            {
+              "kind": "summon",
+              "target": "own_leader",
+              "card_id": 10631110,
+              "target_key": "storm_spawn"
+            },
+            {
+              "kind": "buff_unit",
+              "target": "previous_target",
+              "target_key": "storm_spawn",
+              "amount": 1,
+              "secondary_amount": 0
+            },
+            {
+              "kind": "add_keyword",
+              "target": "previous_target",
+              "target_key": "storm_spawn",
+              "keyword": "疾驰"
+            },
             {
               "kind": "repeat",
               "target": "own_leader",
               "amount": 2,
               "operations": [
-                {"kind": "summon", "target": "own_leader", "card_id": 10631110, "target_key": "two_spawns"},
-                {"kind": "buff_unit", "target": "previous_target", "target_key": "two_spawns", "amount": 1, "secondary_amount": 0}
+                {
+                  "kind": "summon",
+                  "target": "own_leader",
+                  "card_id": 10631110,
+                  "target_key": "two_spawns"
+                },
+                {
+                  "kind": "buff_unit",
+                  "target": "previous_target",
+                  "target_key": "two_spawns",
+                  "amount": 1,
+                  "secondary_amount": 0
+                }
               ]
             }
           ]

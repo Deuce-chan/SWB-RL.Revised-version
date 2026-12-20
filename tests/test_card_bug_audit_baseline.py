@@ -23,9 +23,9 @@ from scripts.report_card_bug_audit_baseline import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE_REPORT = ROOT / "data/reports/card_bug_audit/baseline.json"
+BASELINE_REPORT = ROOT / "data/reports/rotation_1218/baseline.json"
 CLOSURE_REPORT = (
-    ROOT / "data/reports/card_bug_audit/training_deck_card_closure.json"
+    ROOT / "data/reports/rotation_1218/training_deck_card_closure.json"
 )
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
@@ -54,14 +54,14 @@ class CardBugAuditBaselineTests(unittest.TestCase):
         self.assertEqual(
             counts,
             {
-                "total": 826,
-                "collectible": 735,
-                "non_collectible_or_derived": 91,
+                "total": 982,
+                "collectible": 516,
+                "non_collectible_or_derived": 466,
             },
         )
         self.assertEqual(
             self.baseline["database"]["source_snapshot"]["card_count"],
-            826,
+            982,
         )
         self.assertTrue(
             SHA256_PATTERN.fullmatch(self.baseline["database"]["sha256"])
@@ -120,10 +120,10 @@ class CardBugAuditBaselineTests(unittest.TestCase):
             ):
                 load_audit_start(path, root=ROOT)
 
-    def test_eight_decks_have_frozen_forty_card_manifests(self):
+    def test_fourteen_decks_have_frozen_forty_card_manifests(self):
         decks = self.baseline["fixed_training_decks"]
-        self.assertEqual(len(decks), 8)
-        self.assertEqual(len({deck["name"] for deck in decks}), 8)
+        self.assertEqual(len(decks), 14)
+        self.assertEqual(len({deck["name"] for deck in decks}), 14)
         self.assertEqual({deck["class_id"] for deck in decks}, set(range(1, 8)))
         for deck in decks:
             with self.subTest(deck=deck["name"]):
@@ -133,10 +133,10 @@ class CardBugAuditBaselineTests(unittest.TestCase):
 
     def test_recursive_closure_is_stable_and_fully_resolved(self):
         summary = self.closure["summary"]
-        self.assertEqual(summary["fixed_deck_count"], 8)
-        self.assertEqual(summary["fixed_deck_collectible_union_count"], 111)
-        self.assertEqual(summary["closure_card_count"], 147)
-        self.assertEqual(summary["recursive_reference_count"], 36)
+        self.assertEqual(summary["fixed_deck_count"], 14)
+        self.assertEqual(summary["fixed_deck_collectible_union_count"], 265)
+        self.assertEqual(summary["closure_card_count"], 310)
+        self.assertEqual(summary["recursive_reference_count"], 45)
         self.assertTrue(summary["all_database_resolved"])
         self.assertTrue(summary["all_rulebook_and_audit_resolved"])
         cards = self.closure["cards"]
@@ -162,7 +162,7 @@ class CardBugAuditBaselineTests(unittest.TestCase):
         self.assertIn("database_reference", relations)
         self.assertIn("summon", relations)
         self.assertIn("add_to_hand", relations)
-        self.assertIn("transform", relations)
+        self.assertIn("fusion_transform", relations)
 
     def test_rule_edge_parser_covers_all_required_producer_definitions(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

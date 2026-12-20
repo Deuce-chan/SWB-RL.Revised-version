@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import unittest
+from tests.archive_coverage import historical_replay_assets
 from pathlib import Path
 
 from scripts.reproduce_card_audit_failure import replay_saved_failure
@@ -17,11 +18,13 @@ SOURCE_REPORT = Path(
 
 class CardAuditReproductionTests(unittest.TestCase):
     def test_swb_card_0008_exact_saved_prefix_reaches_official_stats(self) -> None:
-        report = replay_saved_failure(
-            source_report=SOURCE_REPORT,
-            database=Path("data/cards.sqlite3"),
-            capture_after_action_count=107,
-        )
+        with historical_replay_assets() as data:
+            report = replay_saved_failure(
+                source_report=SOURCE_REPORT,
+                database=data / "cards.sqlite3",
+                snapshot_dir=data,
+                capture_after_action_count=107,
+            )
 
         self.assertIsNone(report["exception"])
         self.assertEqual(report["action_count"], 107)

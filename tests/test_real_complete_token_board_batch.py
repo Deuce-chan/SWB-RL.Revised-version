@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook, Trigger
@@ -246,7 +246,7 @@ class DatabaseAndCoverageAuditTests(unittest.TestCase):
                         (card_id,),
                     ).fetchone()
                     self.assertEqual(row[:5], values)
-                    self.assertEqual(row[5:], ("\u968f\u4ece", 1))
+                    self.assertEqual(row[5:], ("\u968f\u4ece", int(card_id // 100000 in {100, 105, 106, 107, 108, 109, 110})))
                     self.assertEqual(
                         {
                             keyword
@@ -275,7 +275,7 @@ class DatabaseAndCoverageAuditTests(unittest.TestCase):
                     )
 
     def test_all_nine_cards_are_exact_with_hash_and_structured_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in CARD_IDS:
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]

@@ -110,8 +110,15 @@
       "card_id": 10653110,
       "trigger": "fanfare",
       "operations": [
-        {"kind": "destroy", "target": "own_unit", "exclude_source": true},
-        {"kind": "evolve_unit", "target": "self"}
+        {
+          "kind": "target_exists",
+          "target": "own_unit",
+          "exclude_source": true,
+          "then": [
+            {"kind": "destroy", "target": "own_unit", "exclude_source": true},
+            {"kind": "evolve_unit", "target": "self"}
+          ]
+        }
       ]
     },
     {

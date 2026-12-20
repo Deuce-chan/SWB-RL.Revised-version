@@ -113,13 +113,17 @@
       "card_id": 10514110,
       "trigger": "fanfare",
       "coverage": "exact",
-      "implemented_text": "【<color=Keyword>入场曲</color>】本随从+X/+X。X为自己的【<color=Keyword>连击</color>】。\n<hr><ev>【<color=Keyword>进化时</color>】舍弃自己的所有手牌。将对手的牌组中的随机5张卡牌的复制卡牌各1张以非公开形式加入自己的手牌。</ev>",
+      "implemented_text": "【<color=Keyword>入场曲</color>】本随从+X/+X。X为自己的【<color=Keyword>连击</color>】。\n<hr><ev>【<color=Keyword>进化时</color>】舍弃自己的所有手牌。将对手的牌组中的随机6张卡牌的复制卡牌各1张以非公开形式加入自己的手牌。</ev>\n<sev>【<color=Keyword>超进化时</color>】使其费用-1。</sev>",
       "operations": [
         {
           "kind": "buff_unit",
           "target": "self",
-          "amount": {"type": "controller_combo"},
-          "secondary_amount": {"type": "controller_combo"}
+          "amount": {
+            "type": "controller_combo"
+          },
+          "secondary_amount": {
+            "type": "controller_combo"
+          }
         }
       ]
     },
@@ -127,11 +131,27 @@
       "card_id": 10514110,
       "trigger": "evolve",
       "operations": [
-        {"kind": "discard", "target": "all_own_hand"},
+        {
+          "kind": "discard",
+          "target": "all_own_hand"
+        },
         {
           "kind": "copy_random_enemy_deck_to_hand",
           "target": "own_leader",
-          "amount": 5
+          "amount": 6,
+          "target_key": "copied_six"
+        },
+        {
+          "kind": "change_cost",
+          "target": "previous_target",
+          "target_key": "copied_six",
+          "mode": "subtract",
+          "amount": 1,
+          "conditions": [
+            {
+              "type": "source_super_evolved"
+            }
+          ]
         }
       ]
     },

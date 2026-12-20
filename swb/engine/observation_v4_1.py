@@ -629,7 +629,7 @@ def _zone_fields(env: ShadowverseEnv, perspective: int, open_decklists: bool):
         ),
         v4._histogram(env, (card.definition for card in me.graveyard)),
         v4._histogram(
-            env, (card.definition for card in opponent.graveyard)
+            env, v4.destroyed_definitions(env, 1 - perspective)
         ),
         v4._histogram(env, me.banished),
         v4._histogram(env, opponent.banished),
@@ -847,7 +847,7 @@ def _history_fields(env: ShadowverseEnv, perspective: int):
         target_references.append(v4._public_entity_reference(
             env, event.target_id, perspective
         ))
-        can_reveal = (
+        can_reveal = not v4._private_discard(event, perspective) and (
             event.player_index == perspective
             or event.type in v4.PUBLIC_CARD_ID_EVENTS
         )
@@ -1081,10 +1081,7 @@ def encode_observation_v4_1(
         "own_hand_fusion_cards": _int(
             _fusion_cards(env, hand, me)
         ),
-        "public_board_fusion_cards": _int((
-            *_fusion_cards(env, boards[:env.MAX_BOARD], me),
-            *_fusion_cards(env, boards[env.MAX_BOARD:], opponent),
-        )),
+        "public_board_fusion_cards": _int(v4._board_fusion_card_indices(env, boards, me)),
         "leader_area_cards": _int(leader_cards),
         "leader_area_state": _float(leader_state),
         "leader_effect_tokens": _int(leader_effects),

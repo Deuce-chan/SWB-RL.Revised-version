@@ -113,16 +113,23 @@ class EnvironmentCacheTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "invalidate_cache"):
             env.action_mask()
 
-    def test_zone_histograms_are_shared_across_perspectives(self) -> None:
+    def test_only_public_zone_histograms_are_shared_across_perspectives(self) -> None:
         env = self.make_env()
+        env.core._send_to_graveyard(0, card(100), "discard")
+        env.core._send_to_graveyard(1, card(200), "discard")
         env.invalidate_cache(reason="test histogram cold start")
-        env.observation(perspective=0)
+        first = env.observation(perspective=0)
         hits_before = env.cache_stats.get("histogram_hits", 0)
-        env.observation(perspective=1)
-        self.assertGreaterEqual(
-            env.cache_stats.get("histogram_hits", 0) - hits_before,
-            4,
-        )
+        misses_before = env.cache_stats.get("histogram_misses", 0)
+        second = env.observation(perspective=1)
+        # Both banished zones are shared. Private graves and public destruction
+        # records must be cached separately even for the same owner.
+        self.assertEqual(env.cache_stats["histogram_hits"] - hits_before, 2)
+        self.assertEqual(env.cache_stats["histogram_misses"] - misses_before, 2)
+        for view, cid in ((first, 100), (second, 200)):
+            own, opponent = view["public_graveyards"]
+            self.assertEqual(own[env._v2_card_index[cid] - 1], 1)
+            self.assertEqual(opponent.sum(), 0)
 
     def test_cached_mask_matches_every_public_legal_command(self) -> None:
         env = self.make_env()

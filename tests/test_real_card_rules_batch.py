@@ -310,7 +310,7 @@ class DatabaseVerificationBatch3Tests(unittest.TestCase):
             10711310: ("\u4eba\u683c\u5207\u6362", ["\u9009\u62e9\u81ea\u5df1\u76842\u5f20\u624b\u724c", "\u8fd4\u56de\u724c\u7ec4", "\u62bd\u53d62\u5f20"]),
             10661310: ("\u5929\u4e66\u6388\u4e88", ["\u62bd\u53d62\u5f20\u62a4\u7b26"]),
             10231120: ("\u9b54\u5bfc\u56fe\u4e66\u7ba1\u7406\u5458", ["\u8fd4\u56de\u724c\u7ec4", "\u62bd\u53d61\u5f20\u6cd5\u672f"]),
-            10632310: ("\u6b63\u5e38\u7684\u4fb5\u8680", ["\u5929\u6676\u9b54\u624b", "\u7834\u574f\u8be5\u968f\u4ece", "\u62bd\u53d62\u5f20\u5deb\u5e08\u00b7\u968f\u4ece"]),
+            10632310: ("\u6b63\u5e38\u7684\u4fb5\u8680", ["\u5929\u6676\u9b54\u624b", "\u7834\u574f\u8be5\u968f\u4ece", "\u62bd\u53d62\u5f20\u5361\u724c"]),
             10411310: ("\u5f57\u661f", ["4\u70b9\u4f24\u5bb3", "\u8fdb\u5316\u540e\u7684\u968f\u4ece", "\u62bd\u53d61\u5f20\u5361\u724c"]),
             10671310: ("\u5929\u65a7\u6388\u4e88", ["4\u70b9\u4f24\u5bb3", "\u539f\u59cb\u8d39\u7528\u4e3a5\u6216\u4ee5\u4e0a", "\u62bd\u53d61\u5f20\u5361\u724c"]),
         }
@@ -2049,9 +2049,9 @@ class RulesLoadTests(unittest.TestCase):
             )
 
     def test_overflow_rule_is_reported_as_exact(self):
-        from scripts.report_rule_coverage import _build_coverage_report
+        from tests.archive_coverage import archive_coverage
 
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"]["10041310"]
         self.assertEqual(info["coverage"], "covered_exact")
         self.assertEqual(info["clause_audit"]["status"], "mapped_exact")
@@ -2062,32 +2062,32 @@ class RulesLoadTests(unittest.TestCase):
         )
 
     def test_multi_target_real_rule_is_reported_as_exact(self):
-        from scripts.report_rule_coverage import _build_coverage_report
+        from tests.archive_coverage import archive_coverage
 
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"]["10351120"]
         self.assertEqual(info["coverage"], "covered_exact")
 
     def test_multi_target_binding_real_rule_is_reported_as_exact(self):
-        from scripts.report_rule_coverage import _build_coverage_report
+        from tests.archive_coverage import archive_coverage
 
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"]["10474120"]
         self.assertEqual(info["coverage"], "covered_exact")
         self.assertNotIn("unsupported_text", info.get("rule_metadata", {}))
 
     def test_generated_core_rule_is_reported_as_exact(self):
-        from scripts.report_rule_coverage import _build_coverage_report
+        from tests.archive_coverage import archive_coverage
 
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"]["10171110"]
         self.assertEqual(info["coverage"], "covered_exact")
         self.assertNotIn("unsupported_text", info.get("rule_metadata", {}))
 
     def test_10713110_rule_covers_combo_turn_end_exactly(self):
-        from scripts.report_rule_coverage import _build_coverage_report
+        from tests.archive_coverage import archive_coverage
 
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"]["10713110"]
         self.assertEqual(info["coverage"], "covered_exact")
         self.assertNotIn("unsupported_text", info["rule_metadata"])

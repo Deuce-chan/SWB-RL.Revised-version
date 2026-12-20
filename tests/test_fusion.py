@@ -771,9 +771,9 @@ class RealFusionCardTests(unittest.TestCase):
         )
 
     def test_garden_guidance_coverage_is_exact(self):
-        from scripts.report_rule_coverage import _build_coverage_report
+        from tests.archive_coverage import archive_coverage
 
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"]["10213310"]
         self.assertEqual(info["coverage"], "covered_exact")
         self.assertEqual(info["missing_primitives"], [])
@@ -803,9 +803,9 @@ class RealFusionCardTests(unittest.TestCase):
         )
 
     def test_iris_and_past_core_coverage_is_exact(self):
-        from scripts.report_rule_coverage import _build_coverage_report
+        from tests.archive_coverage import archive_coverage
 
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"]["10171110"]
         self.assertEqual(info["coverage"], "covered_exact")
         self.assertEqual(info["missing_primitives"], [])

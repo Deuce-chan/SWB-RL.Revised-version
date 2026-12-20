@@ -113,26 +113,53 @@
       "trigger": "fanfare",
       "operations": [
         {
-          "kind": "discard",
-          "target": "own_hand",
-          "requires_target": true,
-          "target_key": "altruistic_aristocrat_discard"
-        },
-        {
           "kind": "conditional",
           "target": "own_leader",
-          "condition_target_key": "altruistic_aristocrat_discard",
           "conditions": [
             {
-              "type": "target_card_type_is",
-              "card_type": "法术"
+              "type": "controller_hand_count_at_least",
+              "value": 1
             }
           ],
           "then": [
-            {"kind": "heal_leader", "target": "own_leader", "amount": 6}
+            {
+              "kind": "discard",
+              "target": "own_hand",
+              "requires_target": true,
+              "target_key": "altruistic_aristocrat_discard"
+            },
+            {
+              "kind": "conditional",
+              "target": "own_leader",
+              "condition_target_key": "altruistic_aristocrat_discard",
+              "conditions": [
+                {
+                  "type": "target_card_type_is",
+                  "card_type": "法术"
+                }
+              ],
+              "then": [
+                {
+                  "kind": "heal_leader",
+                  "target": "own_leader",
+                  "amount": 6
+                }
+              ],
+              "else": [
+                {
+                  "kind": "heal_leader",
+                  "target": "own_leader",
+                  "amount": 3
+                }
+              ]
+            }
           ],
           "else": [
-            {"kind": "heal_leader", "target": "own_leader", "amount": 3}
+            {
+              "kind": "heal_leader",
+              "target": "own_leader",
+              "amount": 3
+            }
           ]
         }
       ]

@@ -419,6 +419,8 @@ def apply_candidate_extreme(
 
     if extreme is None or not candidates:
         return candidates
+    if extreme is CandidateExtreme.LEFTMOST_TWO:
+        return candidates[:2]
     if extreme is CandidateExtreme.LEFTMOST:
         return candidates[:1]
     attribute = (

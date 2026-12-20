@@ -16,10 +16,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DatabaseTests(unittest.TestCase):
+    def test_import_keeps_supplied_flavor_text(self):
+        cards = json.loads((ROOT / "shadowverse_cards.json").read_text(encoding="utf-8"))
+        cards[0]["flavor_jpn"] = "テスト用の説明文"
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.json"
+            source.write_text(json.dumps(cards[:1]), encoding="utf-8")
+            db = Path(folder) / "cards.sqlite3"
+            import_cards(source, db)
+            with closing(sqlite3.connect(db)) as connection:
+                self.assertEqual(connection.execute("SELECT text_jpn FROM flavor_texts").fetchall(),
+                                 [("テスト用の説明文",)])
+
     def test_import_preserves_all_cards_and_relations(self) -> None:
-        expected_count = len(
-            json.loads((ROOT / "shadowverse_cards.json").read_text(encoding="utf-8"))
-        )
+        cards = json.loads((ROOT / "shadowverse_cards.json").read_text(encoding="utf-8"))
+        expected_count = len(cards)
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "cards.sqlite3"
             count = import_cards(ROOT / "shadowverse_cards.json", database)
@@ -51,11 +62,14 @@ class DatabaseTests(unittest.TestCase):
                     ).fetchone()[0],
                     expected_count * 5,
                 )
-                self.assertGreater(
-                    connection.execute(
-                        "SELECT COUNT(*) FROM flavor_texts"
-                    ).fetchone()[0],
-                    0,
+                expected_flavors = sum(
+                    len(card["flavor_texts"]) if isinstance(card.get("flavor_texts"), list)
+                    else int(any(card.get("flavor_" + lang) for lang in ("chs", "cht", "eng", "jpn", "kor")))
+                    for card in cards
+                )
+                self.assertEqual(
+                    connection.execute("SELECT COUNT(*) FROM flavor_texts").fetchone()[0],
+                    expected_flavors,
                 )
                 self.assertEqual(
                     connection.execute(

@@ -20,7 +20,7 @@ from swb.deck_import import (
     parse_official_deck_payload,
     save_deck_manifest,
 )
-from swb.rl.fixed_decks import load_registered_training_decks
+from swb.rl.fixed_decks import get_fixed_training_deck, load_registered_training_decks
 
 
 DATABASE = Path("data/cards.sqlite3")
@@ -143,9 +143,16 @@ class OfficialDeckImportIntegrationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.repository = CardRepository(DATABASE)
 
+    def test_rotated_samples_block_training(self):
+        for payload in (INTERNATIONAL_PAYLOAD, NETEASE_PAYLOAD):
+            with self.subTest(payload=payload):
+                audit = audit_official_deck_payload(payload, self.repository)
+                self.assertFalse(audit.trainable)
+                self.assertTrue(audit.issues)
+
     def test_international_sample_is_exact_and_trainable(self) -> None:
         audit = audit_official_deck_payload(
-            INTERNATIONAL_PAYLOAD,
+            INTERNATIONAL_PAYLOAD.replace(INTERNATIONAL_HASH, get_fixed_training_deck("rotation_1218_class_1").source_deck_hash),
             self.repository,
         )
         self.assertTrue(audit.trainable)
@@ -157,7 +164,7 @@ class OfficialDeckImportIntegrationTests(unittest.TestCase):
 
     def test_netease_sample_is_exact_and_trainable(self) -> None:
         audit = audit_official_deck_payload(
-            NETEASE_PAYLOAD,
+            NETEASE_PAYLOAD.replace(NETEASE_HASH, get_fixed_training_deck("rotation_1218_class_6").source_deck_hash),
             self.repository,
         )
         self.assertTrue(audit.trainable)
@@ -186,8 +193,9 @@ class OfficialDeckImportIntegrationTests(unittest.TestCase):
         )
 
     def test_saved_manifest_loads_as_a_training_deck(self) -> None:
+        current = get_fixed_training_deck("rotation_1218_class_1")
         audit = audit_official_deck_payload(
-            INTERNATIONAL_PAYLOAD,
+            current.source_deck_hash,
             self.repository,
         )
         with tempfile.TemporaryDirectory() as temporary:
@@ -203,9 +211,9 @@ class OfficialDeckImportIntegrationTests(unittest.TestCase):
             self.assertEqual(recipe.class_id, 1)
             self.assertEqual(
                 Counter(recipe.card_ids),
-                EXPECTED_INTERNATIONAL_COUNTS,
+                Counter(current.card_ids),
             )
-            self.assertEqual(recipe.source_deck_hash, INTERNATIONAL_HASH)
+            self.assertEqual(recipe.source_deck_hash, current.source_deck_hash)
 
 
 HAS_QR_DEPENDENCIES = (
@@ -228,7 +236,7 @@ class OfficialDeckQRImageTests(unittest.TestCase):
             Counter(audit.deck.card_ids),
             EXPECTED_INTERNATIONAL_COUNTS,
         )
-        self.assertTrue(audit.trainable)
+        self.assertFalse(audit.trainable)
         self.assertEqual(audit.source_kind, "international_official_qr")
 
 

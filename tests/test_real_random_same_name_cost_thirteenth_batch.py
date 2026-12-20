@@ -8,8 +8,8 @@ import sqlite3
 import unittest
 from contextlib import closing
 
+from tests.archive_coverage import archive_coverage
 from scripts.report_rule_coverage import (
-    _build_coverage_report,
     _load_source_text_map,
     _source_text_sha256,
 )
@@ -606,7 +606,7 @@ class RandomSameNameCostThirteenthAuditTests(unittest.TestCase):
             10244120: [],
             10263110: [],
             10334110: [],
-            10532310: [(90031110, "泥尘巨像")],
+            10532310: [(90031110, "泥尘巨像"), (90031210, "大地之魔片")],
         }
         with closing(sqlite3.connect("data/cards.sqlite3")) as connection:
             source_map = _load_source_text_map(connection)
@@ -659,15 +659,15 @@ class RandomSameNameCostThirteenthAuditTests(unittest.TestCase):
                     self.assertEqual(raw["alt_modes"], [])
 
     def test_all_five_cards_are_exact_with_clause_token_and_authority_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         self.assertEqual(report["rule_consistency_issues"], [])
         self.assertEqual(report["clause_audit_issues"], [])
         self.assertEqual(
             report["summary"]["coverage_counts"],
             {
-                "covered_exact": 735,
+                "covered_exact": 811,
                 "supported_missing_rule": 0,
-                "token_or_non_collectible": 91,
+                "token_or_non_collectible": 171,
             },
         )
         for card_id in CARD_IDS:
@@ -702,7 +702,7 @@ class RandomSameNameCostThirteenthAuditTests(unittest.TestCase):
         token_audit = _build_token_audit("data/cards.sqlite3", "data/rules")
         self.assertEqual(
             token_audit["summary"]["categories"]["entry_behavior_complete"],
-            91,
+            95,
         )
         for token_id in (90071120, 90031110):
             token = next(

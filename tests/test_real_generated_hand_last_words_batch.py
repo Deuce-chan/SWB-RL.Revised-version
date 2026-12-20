@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook, Trigger
@@ -185,7 +185,7 @@ class DatabaseClauseAuditTests(unittest.TestCase):
                         """,
                         (card_id,),
                     ).fetchone()
-                    self.assertEqual(row, values)
+                    self.assertEqual(row, values[:-1] + (int(card_id // 100000 in {100, 105, 106, 107, 108, 109, 110}),))
                     self.assertEqual(
                         set(connection.execute(
                             "SELECT ability_keyword, raw_keyword FROM card_abilities "
@@ -211,7 +211,7 @@ class DatabaseClauseAuditTests(unittest.TestCase):
                     )
 
     def test_collectibles_and_tokens_have_exact_source_hash_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in (*COLLECTIBLE_IDS, *TOKEN_IDS):
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]

@@ -365,6 +365,7 @@ class HandCard:
     evolutions_while_in_hand: int = 0
     union_burst_gauge_bonus: int = 0
     printed_keyword_overrides: set[str] = field(default_factory=set)
+    last_words_removed: bool = False
     permanent_keywords: set[str] = field(default_factory=set)
     temporary_keywords: list[KeywordModifier] = field(default_factory=list)
     removed_keywords: set[str] = field(default_factory=set)
@@ -675,10 +676,10 @@ class Unit(BoardEntity):
         return frozenset(
             (
                 (set() if self.printed_abilities_removed else set(self.original_keywords))
+                - self.removed_keywords
                 | self.permanent_keywords
                 | temporary
             )
-            - self.removed_keywords
             - temporarily_removed
         )
 
@@ -781,7 +782,8 @@ class Unit(BoardEntity):
             raise ValueError(
                 f"Keyword {canonical!r} is not a supported runtime unit keyword"
             )
-        self.removed_keywords.discard(canonical)
+        if duration == "permanent":
+            self.removed_keywords.discard(canonical)
         self.temporary_keyword_removals = [
             modifier
             for modifier in self.temporary_keyword_removals
@@ -1069,6 +1071,7 @@ class Amulet(BoardEntity):
     countdown: int | None = None
     play_mode_id: str | None = None
     earth_sigil_count: int = 0
+    evidence_count: int = 0
     entered_turn: int = 0
     activated_turn: int | None = None
     pending_destroy: bool = False
@@ -1150,8 +1153,13 @@ class PlayerState:
     evolved_this_turn: bool = False
     super_evolved_this_turn: bool = False
     followers_evolved_this_match: int = 0
+    amulet_acted_this_turn: bool = False
+    evidence_acted_this_turn: bool = False
     cards_played_this_turn: int = 0
     follower_attacks_this_turn: int = 0
+    attacked_leader_this_turn: bool = False
+    attacked_leader_last_turn: bool = False
+    played_base_costs: set[int] = field(default_factory=set)
     followers_destroyed_this_turn: int = 0
     cooperation: int = 0
     shadows: int = 0

@@ -436,6 +436,7 @@ def _build_coverage_report(db_path: str, rules_dir: str) -> dict:
             support_map,
             activation_cards=(
                 set(rulebook._activation_defs)
+                | ({cid} if rulebook.checks_amulet_activation(cid) else set())
                 | {
                     card_id
                     for card_id, definitions in rulebook._listener_defs.items()

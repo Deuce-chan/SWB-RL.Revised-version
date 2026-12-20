@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook
@@ -233,7 +233,7 @@ class RealTokenProducerCompletionTests(unittest.TestCase):
 
 class DatabaseAndAuditTests(unittest.TestCase):
     def test_collectibles_and_tokens_are_exact_with_real_producers(self):
-        coverage = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        coverage = archive_coverage()
         self.assertEqual(coverage["clause_audit_issues"], [])
         for card_id in COLLECTIBLE_IDS:
             with self.subTest(card_id=card_id):

@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
+import sys
 import unittest
+from tests.archive_coverage import historical_replay_assets
 from pathlib import Path
 
 from scripts.card_bug_repro_package import (
@@ -30,7 +33,6 @@ CLOSURE_PATH = Path(
 CHECKPOINT_IMPACT_PATH = Path(
     "data/reports/card_bug_audit/repros/checkpoint_impact.json"
 )
-DATABASE_PATH = Path("data/cards.sqlite3")
 
 
 class CardBugReproPackageTests(unittest.TestCase):
@@ -54,7 +56,20 @@ class CardBugReproPackageTests(unittest.TestCase):
         )
 
     def test_portable_package_replays(self) -> None:
-        replay = replay_package(self.package, database=DATABASE_PATH)
+        # The frozen fingerprint includes the old engine's complete state
+        # schema. The current engine is checked separately in test_card_audit_reproduction.
+        with historical_replay_assets(include_engine=True) as data:
+            result = subprocess.run(
+                [sys.executable, "-B", "-c",
+                 "import json, sys; from pathlib import Path; "
+                 "from scripts.card_bug_repro_package import replay_package; "
+                 "print(json.dumps(replay_package(json.load(sys.stdin), "
+                 "database=Path('data/cards.sqlite3'))))"],
+                cwd=data.parent, input=json.dumps(self.package), text=True,
+                capture_output=True, encoding="utf-8",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            replay = json.loads(result.stdout)
 
         self.assertEqual(replay["illegal_action_indices"], [])
         self.assertEqual(

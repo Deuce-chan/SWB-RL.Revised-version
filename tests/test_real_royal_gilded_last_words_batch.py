@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook, Trigger
@@ -172,7 +172,7 @@ class DatabaseClauseAuditTests(unittest.TestCase):
                         (card_id,),
                     ).fetchall()
                     self.assertEqual(len(rows), 1)
-                    self.assertEqual(rows[0][:8], values[:8])
+                    self.assertEqual(rows[0][:8], values[:6] + (int(card_id // 100000 in {100, 105, 106, 107, 108, 109, 110}), values[7]))
                     self.assertTrue(all(rows[0][index] for index in (8, 9, 10)))
                     self.assertEqual(
                         set(connection.execute(
@@ -199,7 +199,7 @@ class DatabaseClauseAuditTests(unittest.TestCase):
                     )
 
     def test_collectibles_and_tokens_have_exact_source_hash_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in (*COLLECTIBLE_IDS, *TOKEN_IDS):
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]
@@ -320,6 +320,21 @@ class DatabaseClauseAuditTests(unittest.TestCase):
                 },
             ],
         }
+        for token_id, source in ((90021310, 10923110), (90021320, 10922110),
+                                 (90021330, 10921110), (90021340, 10923110)):
+            expected_producers[token_id].append({
+                "source_card_id": source, "entry_kind": "add_card",
+                "rule_file": "rotation09.json", "rule_group": "rules",
+            })
+        for token_id, source, group in (
+            (90021310, 11024120, "emblems"),
+            (90021320, 11024120, "emblems"),
+            (90021340, 11021120, "rules"),
+        ):
+            expected_producers[token_id].append({
+                "source_card_id": source, "entry_kind": "add_card",
+                "rule_file": "rotation10.json", "rule_group": group,
+            })
         for card_id, producers in expected_producers.items():
             with self.subTest(token_card_id=card_id):
                 self.assertEqual(tokens[card_id]["category"], "entry_behavior_complete")
@@ -528,8 +543,8 @@ class RealRoyalGildedLastWordsBehaviorTests(unittest.TestCase):
         self.assertEqual((target.attack, target.health), (2, 3))
         self.assertFalse(target.has_keyword("突进"))
         self.assertEqual(
-            engine.players[0].graveyard[-1].definition.card_id,
-            90021330,
+            [c.definition.card_id for c in engine.players[0].graveyard[-2:]],
+            [8300, 90021330],
         )
 
     def test_gilded_blade_can_choose_enemy_follower_or_leader(self):

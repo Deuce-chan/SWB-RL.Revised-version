@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook, Trigger
 from swb.engine.commands import Choose, Evolve, PlayCard
@@ -153,7 +153,7 @@ class DatabaseClauseAuditTests(unittest.TestCase):
             )
 
     def test_card_has_exact_clause_evidence_and_source_hash(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         info = report["classifications"][str(CARD_ID)]
         self.assertEqual(info["coverage"], "covered_exact")
         self.assertEqual(info["clause_audit"]["status"], "mapped_exact")
@@ -272,7 +272,7 @@ class RealLastWordsSourceSnapshotBehaviorTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(sum(first), 6)
 
-    def test_last_words_lethal_stabilizes_before_parent_effect_next_choice(self):
+    def test_last_words_wait_for_parent_effect_second_choice(self):
         engine = self.fresh_engine(seed=323)
         _clear_hand(engine)
         source = self.play_real(engine, mode_id="enhance_5")
@@ -288,6 +288,9 @@ class RealLastWordsSourceSnapshotBehaviorTests(unittest.TestCase):
         engine.apply(Choose(0, f"entity:{source.entity_id}"))
 
         self.assertNotIn(source, engine.players[0].board)
+        self.assertIn(enemy, engine.players[1].board)
+        self.assertIsNotNone(engine.state.pending_choice)
+        engine.apply(Choose(0, f"entity:{enemy.entity_id}"))
         self.assertNotIn(enemy, engine.players[1].board)
         self.assertIsNone(engine.state.pending_choice)
         self.assertEqual(engine.state.effect_stack, [])

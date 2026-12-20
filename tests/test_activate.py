@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.abilities import AbilityKeyword
 from swb.engine.card_rules import (
@@ -326,13 +326,18 @@ class ActivateCommandTests(unittest.TestCase):
         amulet = _place_amulet(engine)
         target = _place_unit(engine)
         engine.apply(ActivateAmulet(0, amulet.entity_id))
-        mana_after_activation = engine.players[0].mana
+        # Ruling 0010: a targeted 策动 is not paid for until the target is
+        # confirmed, so activation alone leaves the mana untouched.
+        mana_before_confirmation = engine.players[0].mana
+        self.assertEqual(mana_before_confirmation, 10)
         engine.players[0].board.remove(target)
 
         engine.apply(Choose(0, f"entity:{target.entity_id}"))
 
         self.assertIsNone(engine.state.pending_choice)
-        self.assertEqual(engine.players[0].mana, mana_after_activation)
+        # The Act fires once, at confirmation; the stale target only skips
+        # the target-consuming operation and is not paid for again.
+        self.assertEqual(engine.players[0].mana, mana_before_confirmation - 2)
         self.assertEqual((target.attack, target.health), (1, 3))
 
     def test_target_changing_controller_is_revalidated(self):
@@ -376,11 +381,18 @@ class ActivateCommandTests(unittest.TestCase):
 
         engine.apply(ActivateAmulet(0, amulet.entity_id))
 
+        # Ruling 0010: a targeted 策动 opens selection before the Act fires;
+        # nothing is committed and the source stays on the board until the
+        # target is confirmed.
+        self.assertTrue(
+            any(entity.entity_id == amulet.entity_id for entity in engine.players[0].board)
+        )
+        self.assertEqual(engine.players[0].mana, 10)
+        self.assertIsNotNone(engine.state.pending_choice)
+        engine.apply(Choose(0, f"entity:{target.entity_id}"))
         self.assertFalse(
             any(entity.entity_id == amulet.entity_id for entity in engine.players[0].board)
         )
-        self.assertIsNotNone(engine.state.pending_choice)
-        engine.apply(Choose(0, f"entity:{target.entity_id}"))
         self.assertEqual((target.attack, target.health), (2, 4))
 
     def test_activation_event_can_trigger_structured_emblem(self):
@@ -717,7 +729,7 @@ class RealActivateCardTests(unittest.TestCase):
         )
 
     def test_real_bishop_engage_cards_are_covered_exact(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in (10161210, 10563210):
             with self.subTest(card_id=card_id):
                 classification = report["classifications"][str(card_id)]
@@ -775,7 +787,7 @@ class RealActivateCardTests(unittest.TestCase):
         )
         self.assertNotIn(ActivateAmulet(0, amulet.entity_id), engine.legal_commands())
 
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         classification = report["classifications"]["10031210"]
         self.assertEqual(classification["coverage"], "covered_exact")
         self.assertNotIn("策动", classification["missing_primitives"])

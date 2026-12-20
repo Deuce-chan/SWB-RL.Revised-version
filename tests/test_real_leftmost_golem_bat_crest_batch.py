@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook, Trigger, _parse_operation
 from swb.engine.commands import Choose, EndTurn, Evolve, PlayCard, SuperEvolve
@@ -591,7 +591,7 @@ class LeftmostGolemBatCrestDatabaseAuditTests(unittest.TestCase):
             10032110: [90031120],
             10132120: [90031110],
             10433110: [],
-            10732110: [10732110],
+            10732110: [90031210, 10732110],
             10452130: [],
             10752110: [90051110],
             10852110: [90051120],
@@ -642,7 +642,7 @@ class LeftmostGolemBatCrestDatabaseAuditTests(unittest.TestCase):
                     )
 
     def test_batch_cards_have_exact_clause_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in BATCH_CARD_IDS:
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]

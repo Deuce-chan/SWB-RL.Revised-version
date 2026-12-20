@@ -11,7 +11,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook
 from swb.engine.commands import Attack, PlayCard
@@ -174,7 +174,7 @@ class DatabaseAndCoverageAuditTests(unittest.TestCase):
                         (card_id,),
                     ).fetchone()
                     self.assertEqual(row[:5], values)
-                    self.assertEqual(row[5:], ("随从", 1))
+                    self.assertEqual(row[5:], ("随从", int(card_id // 100000 in {100, 105, 106, 107, 108, 109, 110})))
                     self.assertEqual(
                         {
                             ability
@@ -202,7 +202,7 @@ class DatabaseAndCoverageAuditTests(unittest.TestCase):
                     )
 
     def test_all_six_cards_are_mapped_exact_with_intrinsic_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in CARD_IDS:
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]

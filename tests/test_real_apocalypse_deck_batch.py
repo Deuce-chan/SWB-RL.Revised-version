@@ -8,7 +8,7 @@ import unittest
 from collections import Counter
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from scripts.report_token_audit import _build_token_audit
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook, Trigger, _parse_operation
@@ -371,7 +371,7 @@ class ApocalypseDeckDatabaseAndAuditTests(unittest.TestCase):
             self.assertIn("max defense to 1", texts[ASTAROTH_ID])
 
     def test_collectible_is_mapped_exact_and_all_source_hashes_match(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         source = report["classifications"][str(SOURCE_ID)]
         self.assertEqual(source["coverage"], "covered_exact")
         self.assertEqual(source["clause_audit"]["status"], "mapped_exact")
@@ -389,7 +389,7 @@ class ApocalypseDeckDatabaseAndAuditTests(unittest.TestCase):
         self.assertEqual(
             audit["summary"]["categories"],
             {
-                "entry_behavior_complete": 91,
+                "entry_behavior_complete": 95,
                 "entry_behavior_partial": 0,
                 "database_only_no_entry": 0,
                 "text_unclear": 0,

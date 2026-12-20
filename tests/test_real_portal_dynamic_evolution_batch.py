@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook, Trigger, _parse_expression
 from swb.engine.commands import Attack, PlayCard
@@ -359,7 +359,7 @@ class RealPortalDynamicEvolutionTests(unittest.TestCase):
 
 class PortalDynamicEvolutionAuditTests(unittest.TestCase):
     def test_all_five_cards_are_exact_with_hash_and_direct_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         self.assertEqual(report["clause_audit_issues"], [])
         for card_id in CARD_IDS:
             with self.subTest(card_id=card_id):

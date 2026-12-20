@@ -222,6 +222,9 @@
           "requires_target": true
         },
         {
+          "kind": "change_max_mana", "target": "own_leader", "amount": 1
+        },
+        {
           "kind": "gain_emblem",
           "target": "own_leader",
           "emblem_id": "yube_crestpetal"

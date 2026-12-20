@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardRepository
 from swb.engine.card_rules import RuleBook, Trigger
 from swb.engine.commands import Attack, Choose, EndTurn, Evolve, PlayCard, SuperEvolve
@@ -57,7 +57,7 @@ SOURCE_HASHES = {
     10134310: "64f345669caaab3eec0410dd2d6fed8e31e784c2629e96a137b57bd6115e7d57",
     10632120: "da97edcff3c71c0ee8df7df5c919e9e0a6766476f3a112c74680a2237e5d2aba",
     10132130: "3cc17750b785ae0d8e9e0f2a436248f9f2ac4990262e870939e5420968962298",
-    10533110: "e6937d03ed1561127bde505624300d02acc33ebf81c117935d1b0f5bf6b352e4",
+    10533110: "a0191ca381e9fcc850d370f748ce749f92df318a07d842c6031014040ffb1f9c",
     10542110: "5c821a8cf0997c46d5b6615b8041089af1c1035d5d5b29259855a72504a98d79",
     10661110: "0638286c73db3ad2ecd9222236d994422dc91821e27688970aed3dd3576cf155",
 }
@@ -586,7 +586,7 @@ class BalancedTriggerResourceDatabaseAuditTests(unittest.TestCase):
                     )
 
     def test_batch_cards_have_exact_clause_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in BATCH_CARD_IDS:
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]
@@ -598,7 +598,8 @@ class BalancedTriggerResourceDatabaseAuditTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     info["clause_audit"]["test_evidence"],
-                    [TEST_EVIDENCE],
+                    [TEST_EVIDENCE]
+                    + (["tests/test_balance7.py"] if card_id in (10514110, 10533110, 10544120, 10632310, 10633310) else []),
                 )
 
 

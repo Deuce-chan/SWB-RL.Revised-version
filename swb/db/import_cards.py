@@ -136,6 +136,10 @@ def classify_support(card: dict[str, Any]) -> tuple[str, list[str], str]:
     return "unsupported", keywords, "Printed effects are preserved but not executed."
 
 
+# Rotation through expansion 10. Retain older cards for effect resolution.
+ROTATION_SETS = frozenset({10000, 10005, 10006, 10007, 10008, 10009, 10010})
+
+
 def import_cards(source: Path, database: Path) -> int:
     cards = json.loads(source.read_text(encoding="utf-8"))
     if not isinstance(cards, list):
@@ -222,7 +226,7 @@ def import_cards(source: Path, database: Path) -> int:
                     INSERT OR IGNORE INTO card_sets(id, is_collectible)
                     VALUES (?, ?)
                     """,
-                    (card["card_set_id"], int(card["card_set_id"] != 90000)),
+                    (card["card_set_id"], int(card["card_set_id"] in ROTATION_SETS)),
                 )
                 connection.execute(
                     "INSERT OR IGNORE INTO classes(id, name) VALUES (?, ?)",

@@ -1,5 +1,6 @@
 {
   "passives": [
+    {"card_id": 10533110, "kind": "non_intrinsic_keyword", "keyword": "疾驰"},
     {"card_id": 10411110, "kind": "attacks_per_turn", "amount": 2},
     {"card_id": 10614110, "kind": "attacks_per_turn", "amount": 2},
     {"card_id": 10123110, "kind": "attacks_per_turn", "amount": 2},
@@ -259,8 +260,28 @@
       "card_id": 10533110,
       "trigger": "fanfare",
       "operations": [
-        {"kind": "summon", "target": "own_leader", "card_id": 90031120},
-        {"kind": "summon", "target": "own_leader", "card_id": 90031120}
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90031120
+        },
+        {
+          "kind": "summon",
+          "target": "own_leader",
+          "card_id": 90031120
+        }
+      ]
+    },
+    {
+      "card_id": 10533110,
+      "trigger": "super_evolve",
+      "operations": [
+        {
+          "kind": "add_keyword",
+          "target": "own_unit",
+          "target_tribe_name_filter": "巨像",
+          "keyword": "疾驰"
+        }
       ]
     },
     {

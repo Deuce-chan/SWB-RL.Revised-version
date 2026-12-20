@@ -13,6 +13,7 @@ from swb.engine.abilities import RUNTIME_UNIT_KEYWORDS
 from swb.engine.commands import ChoiceKind
 from swb.engine.effects import ModifierDuration, TurnEndDestroyTiming
 from swb.engine.events import EventType
+from swb.engine.observation_v2 import destroyed_definitions
 from swb.engine.origin import CardOrigin
 from swb.engine.state import Amulet, DeckCard, GraveyardCard, HandCard, Unit
 
@@ -164,7 +165,6 @@ PUBLIC_CARD_ID_EVENTS = frozenset({
     EventType.CARD_BANISHED,
     EventType.CARD_RETURNED_TO_HAND,
     EventType.CARD_RETURNED_TO_DECK,
-    EventType.CARD_DISCARDED,
     EventType.GRAVEYARD_ENTERED,
     EventType.GRAVEYARD_CARD_RETURNED,
     EventType.GRAVEYARD_CARD_SUMMONED,
@@ -662,10 +662,9 @@ def _public_definition_for_entity(
     for card in me.hand:
         if card.entity_id == entity_id:
             return card.definition
-    for player in (me, opponent):
-        for card in player.graveyard:
-            if card.entity_id == entity_id:
-                return card.definition
+    for card in me.graveyard:
+        if card.entity_id == entity_id:
+            return card.definition
     return None
 
 
@@ -783,6 +782,13 @@ def _choice_fields(env: ShadowverseEnv, perspective: int):
     }
 
 
+def _private_discard(event, perspective: int) -> bool:
+    return event.player_index != perspective and (
+        event.type is EventType.CARD_DISCARDED
+        or (event.type is EventType.GRAVEYARD_ENTERED and event.metadata.get("cause") == "discard")
+    )
+
+
 def _event_public_card_id(
     env: ShadowverseEnv,
     event,
@@ -790,6 +796,11 @@ def _event_public_card_id(
     *,
     target: bool,
 ) -> int:
+    if _private_discard(event, perspective):
+        return 0
+    # The original host is public at fusion, even if it later transforms.
+    if event.type is EventType.CARD_FUSED and not target:
+        return env._v2_card_index.get(event.metadata.get("fusion_card_id"), 0)
     entity_id = event.target_id if target else event.source_id
     definition = _public_definition_for_entity(env, entity_id, perspective)
     if definition is not None:
@@ -841,7 +852,7 @@ def _history_fields(env: ShadowverseEnv, perspective: int):
             *_one_hot(source_reference, CHOICE_REFERENCE_COUNT),
             *_one_hot(target_reference, CHOICE_REFERENCE_COUNT),
         ))
-        can_reveal_metadata = (
+        can_reveal_metadata = not _private_discard(event, perspective) and (
             event.player_index == perspective
             or event.type in PUBLIC_CARD_ID_EVENTS
         )
@@ -1057,6 +1068,12 @@ def _fusion_card_indices(env: ShadowverseEnv, entities, player) -> tuple[int, ..
     return tuple(values)
 
 
+def _board_fusion_card_indices(env: ShadowverseEnv, boards, me) -> tuple[int, ...]:
+    # Material identities stay private when the host enters play.
+    own = _fusion_card_indices(env, boards[:env.MAX_BOARD], me)
+    return own + (0,) * len(own)
+
+
 def _history_record_fields(env: ShadowverseEnv, perspective: int):
     state = env._core.state
     card_fields = {
@@ -1203,10 +1220,7 @@ def encode_observation_v4(
         "own_hand_fusion_cards": _int_array(
             _fusion_card_indices(env, hand, me)
         ),
-        "public_board_fusion_cards": _int_array((
-            *_fusion_card_indices(env, boards[:env.MAX_BOARD], me),
-            *_fusion_card_indices(env, boards[env.MAX_BOARD:], opponent),
-        )),
+        "public_board_fusion_cards": _int_array(_board_fusion_card_indices(env, boards, me)),
         "leader_modifier_source_cards": _int_array(modifier_source_cards),
         "own_initial_deck": _int_array(
             env._initial_deck_histograms[perspective]
@@ -1220,7 +1234,7 @@ def encode_observation_v4(
         ),
         "public_graveyards": _int_array((
             _histogram(env, (card.definition for card in me.graveyard)),
-            _histogram(env, (card.definition for card in opponent.graveyard)),
+            _histogram(env, destroyed_definitions(env, 1 - perspective)),
         ), shape=(2, -1)),
         "public_banished": _int_array((
             _histogram(env, me.banished),

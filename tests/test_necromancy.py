@@ -264,7 +264,7 @@ class NecromancyTests(unittest.TestCase):
         # should have paused
         self.assertIsNotNone(engine.state.pending_choice)
         shadows_after_pause = engine.players[0].shadows
-        self.assertEqual(shadows_after_pause, 4, "shadows consumed exactly once during pause")
+        self.assertEqual(shadows_after_pause, 4, "pay once before the spell enters the graveyard")
         engine.apply(Choose(0, engine.state.pending_choice.options[0].option_id))
         self.assertIsNone(engine.state.pending_choice)
         self.assertEqual(engine.players[1].health, 19, "second op: enemy leader took 1")

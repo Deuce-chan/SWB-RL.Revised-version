@@ -85,22 +85,29 @@ class FixedTrainingDeckCatalogTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.snapshot = WorkerAssetsSnapshot.build(CardRepository(DATABASE))
 
-    def test_official_qr_deck_resolves_to_exact_collectible_cards(self) -> None:
-        recipe = get_fixed_training_deck(OFFICIAL_QR_EVOLVE_HAVEN)
+    def test_rotated_qr_decks_cannot_enter_training(self) -> None:
+        for name in (OFFICIAL_QR_EVOLVE_HAVEN, *IMPORTED_QR_DECKS):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "non-exact"):
+                get_fixed_training_deck(name).build(self.snapshot.catalog)
+
+    def test_rotation_haven_resolves_to_exact_collectible_cards(self) -> None:
+        recipe = get_fixed_training_deck("rotation_1218_class_6")
         deck = recipe.build(self.snapshot.catalog)
         self.assertEqual(len(deck), 40)
-        self.assertEqual(Counter(card.card_id for card in deck), EXPECTED_COUNTS)
+        self.assertEqual(Counter(card.card_id for card in deck), Counter(recipe.card_ids))
         self.assertTrue(all(card.class_id in (0, 6) for card in deck))
         self.assertTrue(all(card.is_collectible for card in deck))
         exact_ids = frozenset(self.snapshot.catalog.exact_collectible_ids)
         self.assertTrue(all(card.card_id in exact_ids for card in deck))
 
-    def test_imported_qr_decks_resolve_to_exact_collectible_cards(self) -> None:
+    def test_rotation_decks_resolve_to_exact_collectible_cards(self) -> None:
         exact_ids = frozenset(self.snapshot.catalog.exact_collectible_ids)
-        for name, (class_id, _) in IMPORTED_QR_DECKS.items():
+        for class_id in range(1, 8):
+            name = f"rotation_1218_class_{class_id}"
             with self.subTest(name=name):
                 recipe = get_fixed_training_deck(name)
                 deck = recipe.build(self.snapshot.catalog)
+                self.assertTrue(any(c.card_set_id == 10009 for c in deck))
                 self.assertEqual(len(deck), 40)
                 self.assertTrue(
                     all(card.class_id in (0, class_id) for card in deck)

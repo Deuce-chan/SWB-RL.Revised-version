@@ -1,0 +1,57 @@
+{
+  "activations": [
+    {
+      "card_id": 11003210,
+      "cost": 1
+    },
+    {
+      "card_id": 90001210,
+      "cost": 1
+    }
+  ],
+  "rules": [
+    {
+      "card_id": 11003210,
+      "trigger": "activate",
+      "operations": [
+        {
+          "kind": "draw",
+          "target": "own_leader",
+          "amount": 1
+        },
+        {
+          "kind": "consume_evidence",
+          "target": "own_leader",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 90001210,
+      "trigger": "activate",
+      "operations": [
+        {
+          "kind": "draw",
+          "target": "own_leader",
+          "amount": 1
+        },
+        {
+          "kind": "consume_evidence",
+          "target": "own_leader",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "card_id": 11003210,
+      "trigger": "banished_from_board",
+      "operations": [
+        {
+          "kind": "heal_leader",
+          "target": "own_leader",
+          "amount": 2
+        }
+      ]
+    }
+  ]
+}

@@ -11,7 +11,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook, Trigger
 from swb.engine.commands import (
@@ -533,8 +533,12 @@ class LowCoverageTokenAmuletBehaviorTests(unittest.TestCase):
         amulet = _play(engine, self.repository, 10113210)
         target = _put_unit(engine, 0, _card(33800))
         engine.apply(ActivateAmulet(0, amulet.entity_id))
-        self.assertNotIn(amulet, engine.players[0].board)
+        # Ruling 0010: a targeted 策动 opens selection before the Act fires;
+        # nothing is committed until the target is confirmed.
+        self.assertIn(amulet, engine.players[0].board)
+        self.assertIsNotNone(engine.state.pending_choice)
         _choose_entity(engine, target.entity_id)
+        self.assertNotIn(amulet, engine.players[0].board)
         self.assertNotIn(target, engine.players[0].board)
         self.assertTrue(any(card.card_id == 33800 for card in engine.players[0].hand))
 
@@ -711,7 +715,7 @@ class LowCoverageTokenAmuletDatabaseAuditTests(unittest.TestCase):
                     )
 
     def test_batch_cards_have_exact_clause_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         for card_id in BATCH_CARD_IDS:
             with self.subTest(card_id=card_id):
                 info = report["classifications"][str(card_id)]

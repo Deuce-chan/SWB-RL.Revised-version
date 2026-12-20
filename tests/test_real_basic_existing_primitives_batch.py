@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import unittest
 
-from scripts.report_rule_coverage import _build_coverage_report
+from tests.archive_coverage import archive_coverage
 from swb.db.repository import CardDefinition, CardRepository
 from swb.engine.card_rules import RuleBook
 from swb.engine.commands import ActivateAmulet, Choose, EndTurn, PlayCard
@@ -189,9 +189,14 @@ class RealBasicExistingPrimitiveTests(unittest.TestCase):
         self.assertEqual([card.card_id for card in engine.players[0].hand], [70])
         mana_before = engine.players[0].mana
         engine.apply(ActivateAmulet(0, amulet.entity_id))
+        # Ruling 0010: a targeted 策动 opens selection before the Act fires;
+        # nothing is committed until the target is confirmed.
+        self.assertIn(amulet, engine.players[0].board)
+        self.assertEqual(engine.players[0].mana, mana_before)
+        self.assertIsNotNone(engine.state.pending_choice)
+        _choose(engine, ally.entity_id)
         self.assertNotIn(amulet, engine.players[0].board)
         self.assertEqual(engine.players[0].mana, mana_before - 1)
-        _choose(engine, ally.entity_id)
         self.assertTrue(ally.has_keyword("突进"))
 
     def test_holy_injection_and_perfect_clock_destroy_before_followups(self):
@@ -200,8 +205,11 @@ class RealBasicExistingPrimitiveTests(unittest.TestCase):
         enemy = _put_unit(injection, 1, _card(80, life=6))
         amulet = _play(injection, self.repository, 10162220)
         injection.apply(ActivateAmulet(0, amulet.entity_id))
-        self.assertNotIn(amulet, injection.players[0].board)
+        # Ruling 0010: selection opens before the Act fires.
+        self.assertIn(amulet, injection.players[0].board)
+        self.assertIsNotNone(injection.state.pending_choice)
         _choose(injection, enemy.entity_id)
+        self.assertNotIn(amulet, injection.players[0].board)
         self.assertEqual(enemy.health, 2)
         self.assertEqual(injection.players[0].health, 19)
 
@@ -232,7 +240,7 @@ class RealBasicExistingPrimitiveTests(unittest.TestCase):
 
 class DatabaseAndAuditTests(unittest.TestCase):
     def test_cards_are_mapped_exact_with_direct_evidence(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         self.assertEqual(report["clause_audit_issues"], [])
         for card_id in CARD_IDS:
             with self.subTest(card_id=card_id):

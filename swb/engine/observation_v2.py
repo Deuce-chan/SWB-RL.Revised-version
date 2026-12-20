@@ -37,6 +37,15 @@ def _origin_index(origin: CardOrigin | None) -> int:
     return 0 if origin is None else ORIGIN_INDEX.get(origin, 0)
 
 
+def destroyed_definitions(env: ShadowverseEnv, owner: int):
+    # The opponent's legacy graveyard slot represents public destruction history.
+    state = env._core.state
+    for records in (state.destroyed_followers, state.destroyed_amulets):
+        for record in records:
+            if record.owner == owner:
+                yield record.definition
+
+
 def _histogram(
     env: ShadowverseEnv,
     zone_key: tuple[object, ...],
@@ -340,8 +349,8 @@ def encode_observation_v2(
                 ),
                 _histogram(
                     env,
-                    ("graveyard", 1 - perspective),
-                    (card.definition for card in opponent.graveyard),
+                    ("destroyed", 1 - perspective),
+                    destroyed_definitions(env, 1 - perspective),
                 ),
             ),
             "public_banished": (

@@ -24,79 +24,16 @@ class FullPoolGateTests(unittest.TestCase):
         )
 
     def test_saved_reports_match_frozen_generation(self) -> None:
-        freeze_commit = subprocess.run(
-            [
-                "git",
-                "log",
-                "-1",
-                "--format=%H",
-                "--",
-                DEFAULT_OUTPUT.as_posix(),
-            ],
-            cwd=ROOT,
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-        self.assertEqual(len(freeze_commit), 40)
-        for path in (
-            DEFAULT_OUTPUT,
-            DEFAULT_MARKDOWN,
-        ):
-            self.assertEqual(
-                (ROOT / path).read_text(encoding="utf-8"),
-                subprocess.run(
-                    ["git", "show", f"{freeze_commit}:{path.as_posix()}"],
-                    cwd=ROOT,
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                ).stdout,
+        # Historical reports remain immutable at the original paths.
+        for path in (Path("data/reports/card_bug_audit/final_gate.json"),
+                     Path("docs/card_bug_audit_report.md")):
+            original = subprocess.check_output(
+                ["git", "show", "193e704:" + path.as_posix()], cwd=ROOT, text=True, encoding="utf8"
             )
-
-        current_normalized = json.loads(render_json(self.report))
-        # The Stage 1 gate is a frozen historical artifact. Later audit
-        # metadata may change without changing the frozen conclusion or any
-        # gate result.
-        for input_name in ("rulings", "rl_interface"):
-            current_normalized["inputs"][input_name]["sha256"] = (
-                self.saved_report["inputs"][input_name]["sha256"]
-            )
-        for field in (
-            "rules_engine_commit",
-            "catalog_policy_commit",
-            "tests_sha256",
-            "scripts_sha256",
-        ):
-            current_normalized["frozen"][field] = (
-                self.saved_report["frozen"][field]
-            )
-        current_freeze_gate = next(
-            gate
-            for gate in current_normalized["gates"]
-            if gate["gate_id"] == "1.15.9"
-        )
-        saved_freeze_gate = next(
-            gate
-            for gate in self.saved_report["gates"]
-            if gate["gate_id"] == "1.15.9"
-        )
-        current_freeze_gate["metrics"]["tests_sha256"] = (
-            saved_freeze_gate["metrics"]["tests_sha256"]
-        )
-        for field in ("rules_engine_commit", "catalog_policy_commit"):
-            current_freeze_gate["metrics"][field] = (
-                saved_freeze_gate["metrics"][field]
-            )
-        self.assertEqual(
-            self.saved_report,
-            current_normalized,
-        )
-        self.assertEqual(
-            (ROOT / DEFAULT_MARKDOWN).read_text(encoding="utf-8"),
-            render_markdown(current_normalized),
-        )
+            self.assertEqual((ROOT / path).read_text(encoding="utf8"), original)
+        self.assertEqual(self.saved_report, json.loads(render_json(self.report)))
+        self.assertEqual((ROOT / DEFAULT_MARKDOWN).read_text(encoding="utf8"),
+                         render_markdown(self.report))
 
     def test_all_nine_checklist_gates_pass(self) -> None:
         summary = self.report["summary"]
@@ -107,17 +44,17 @@ class FullPoolGateTests(unittest.TestCase):
 
     def test_full_pool_counts_and_bug_blockers_are_exact(self) -> None:
         summary = self.report["summary"]
-        self.assertEqual(summary["collectible_audited"], 735)
-        self.assertEqual(summary["generated_audited"], 91)
+        self.assertEqual(summary["collectible_audited"], 516)
+        self.assertEqual(summary["generated_audited"], 95)
         self.assertEqual(summary["open_p0"], 0)
         self.assertEqual(summary["open_p1"], 0)
 
-    def test_uncertain_ruling_remains_explicitly_excluded(self) -> None:
+    def test_uncertain_ruling_is_outside_rotation(self) -> None:
         summary = self.report["summary"]
         frozen = self.report["frozen"]
-        self.assertEqual(summary["trainable_collectible"], 734)
-        self.assertEqual(summary["excluded_pending_ruling"], 1)
-        self.assertEqual(frozen["excluded_collectible_ids"], [10233310])
+        self.assertEqual(summary["trainable_collectible"], 516)
+        self.assertEqual(summary["excluded_pending_ruling"], 0)
+        self.assertEqual(frozen["excluded_collectible_ids"], [])
         limitation = next(
             row
             for row in self.report["known_limitations"]
@@ -146,6 +83,17 @@ class FullPoolGateTests(unittest.TestCase):
         self.assertEqual(gate["metrics"]["replays"], 98)
         self.assertIn("earlier failed run", gate["conclusion"])
         self.assertEqual(gate["status"], "passed")
+        self.assertTrue(gate["checks"]["all_current_deck_cards_sampled"])
+        self.assertEqual(gate["metrics"]["strata"], 98)
+        self.assertEqual(gate["metrics"]["model_games"], 196)
+        self.assertEqual(gate["metrics"]["random_games"], 9804)
+
+    def test_previous_sample_remains_archived(self) -> None:
+        path = ROOT / "data/reports/card_bug_audit/full_pool_sampling_10000.json"
+        historical = json.loads(path.read_text(encoding="utf8"))
+        self.assertNotEqual(historical["summary"]["deck_exact_card_count"],
+                            self.report["summary"]["collectible_audited"])
+        self.assertNotEqual(path, ROOT / self.report["inputs"]["sampling_10000"]["path"])
 
     def test_freeze_contains_all_required_hashes(self) -> None:
         frozen = self.report["frozen"]

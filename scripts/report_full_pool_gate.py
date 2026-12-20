@@ -14,20 +14,24 @@ from swb.rl.runtime import hash_rule_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT_ROOT = Path("data/reports/card_bug_audit")
-DEFAULT_OUTPUT = REPORT_ROOT / "final_gate.json"
-DEFAULT_MARKDOWN = Path("docs/card_bug_audit_report.md")
+ROTATION_ROOT = Path("data/reports/rotation_1218")
+DEFAULT_OUTPUT = ROTATION_ROOT / "final_gate.json"
+DEFAULT_MARKDOWN = ROTATION_ROOT / "final_gate.md"
 
 EVIDENCE_PATHS = {
     "rule_coverage": Path("data/reports/rule_coverage.json"),
     "token_audit": Path("data/reports/token_audit.json"),
-    "play_modes": REPORT_ROOT / "play_mode_boundary_audit.json",
-    "keywords": REPORT_ROOT / "keyword_entry_audit.json",
+    "play_modes": ROTATION_ROOT / "play_mode_boundary_audit.json",
+    "keywords": ROTATION_ROOT / "keyword_entry_audit.json",
     "targets": REPORT_ROOT / "target_choice_audit.json",
-    "timing": REPORT_ROOT / "trigger_timing_audit.json",
-    "zones": REPORT_ROOT / "zone_resource_audit.json",
-    "combat": REPORT_ROOT / "combat_endgame_random_audit.json",
+    "timing": ROTATION_ROOT / "trigger_timing_audit.json",
+    "zones": ROTATION_ROOT / "zone_resource_audit.json",
+    "combat": ROTATION_ROOT / "combat_endgame_random_audit.json",
     "forced": REPORT_ROOT / "forced_scenario_audit.json",
-    "sampling_10000": REPORT_ROOT / "full_pool_sampling_10000.json",
+    "run_manifest": ROTATION_ROOT / "run_manifest.json",
+    "training_metrics": ROTATION_ROOT / "train.json",
+    "checkpoint": Path("data/checkpoints/rotation_1218/new516.pt"),
+    "sampling_10000": ROTATION_ROOT / "full_pool_sampling_10000.json",
     "sampling_failed_preserved": (
         REPORT_ROOT / "full_pool_sampling_10000_failed_20260730.json"
     ),
@@ -168,6 +172,10 @@ def build_report() -> dict[str, object]:
 
     repository = CardRepository(_repo_path(EVIDENCE_PATHS["database"]))
     catalog = TrainableCardCatalog.from_repository(repository)
+    cards = repository.all_cards()
+    active = {c.card_id for c in cards if c.is_collectible}
+    total = len(active)
+    token_count = sum(c.card_set_id == 90000 for c in cards)
     exclusion_rows = exclusions["exclusions"]
     excluded_ids = {
         int(row["card_id"]) for row in exclusion_rows
@@ -183,6 +191,8 @@ def build_report() -> dict[str, object]:
             int(card_id)
             for card_id in disposition.get("excluded_card_ids", [])
         }
+        if disposition_ids and disposition_ids.isdisjoint(active):
+            continue
         if (
             disposition.get("status") != "excluded_pending_ruling"
             or not disposition_ids
@@ -206,7 +216,20 @@ def build_report() -> dict[str, object]:
     )
     runtime_status_total = sum(int(value) for value in runtime_counts.values())
 
+    run = evidence["run_manifest"]
     sampling_summary = sampling["summary"]
+    sampled_ids = {
+        cid for row in sampling["games"] for cid in row["deck_card_ids"]
+    }
+    strata = {
+        (row["class_a"], row["class_b"], row["sampling_kind"])
+        for row in sampling["games"]
+    }
+    expected_strata = {
+        (a, b, kind)
+        for a in range(1, 8) for b in range(1, 8)
+        for kind in ("random_legal", "current_policy")
+    }
     failed_sampling_summary = failed_sampling["summary"]
     bug_summary = bugs["summary"]
     bug_entries = bugs["entries"]
@@ -240,6 +263,9 @@ def build_report() -> dict[str, object]:
         separators=(",", ":"),
     ).encode("utf-8")
     frozen = {
+        "swb_sha256": _directory_sha256(Path("swb"), "*.py"),
+        "checkpoint_sha256": _sha256(EVIDENCE_PATHS["checkpoint"]),
+        "sampler_sha256": _sha256(Path("scripts/card_audit_sampling.py")),
         "rules_engine_commit": _git_commit_for(
             "swb/engine/state.py",
             "swb/engine/resolution.py",
@@ -279,13 +305,13 @@ def build_report() -> dict[str, object]:
     gates = [
         _gate(
             "1.15.1",
-            "735 collectible clause audit",
+            "Rotation collectible clause audit",
             checks={
-                "covered_exact_735": (
-                    coverage_counts["covered_exact"] == 735
+                "covered_exact_all": (
+                    coverage_counts["covered_exact"] == total
                 ),
-                "mapped_exact_735": (
-                    clause_counts["mapped_exact"] == 735
+                "mapped_exact_all": (
+                    clause_counts["mapped_exact"] == total
                 ),
                 "no_clause_gaps": all(
                     int(clause_counts.get(key, 0)) == 0
@@ -307,15 +333,15 @@ def build_report() -> dict[str, object]:
                 "blocker_count": sum(blocker_counts.values()),
             },
             evidence=["data/reports/rule_coverage.json"],
-            conclusion="All 735 collectibles retain explicit clause status.",
+            conclusion=f"{coverage_counts['covered_exact']} of {total} collectible cards have exact coverage.",
         ),
         _gate(
             "1.15.2",
-            "91 generated-card audit",
+            "Generated-card audit",
             checks={
-                "total_91": token_summary["total"] == 91,
+                "token_total": token_summary["total"] == token_count,
                 "all_complete": (
-                    token_categories["entry_behavior_complete"] == 91
+                    token_categories["entry_behavior_complete"] == token_count
                 ),
                 "no_partial_or_missing": all(
                     int(token_categories.get(key, 0)) == 0
@@ -332,7 +358,7 @@ def build_report() -> dict[str, object]:
                 "complete": token_categories["entry_behavior_complete"],
             },
             evidence=["data/reports/token_audit.json"],
-            conclusion="All 91 generated cards have entry and behavior evidence.",
+            conclusion=f"{token_categories['entry_behavior_complete']} of {token_count} tokens have complete entry evidence.",
         ),
         _gate(
             "1.15.3",
@@ -362,11 +388,12 @@ def build_report() -> dict[str, object]:
                     excluded_ids
                     == set(catalog.excluded_collectible_ids)
                 ),
-                "all_735_still_resolvable": (
-                    len(catalog.audited_exact_collectible_ids) == 735
+                "all_rotation_cards_resolvable": (
+                    all(catalog.resolve(i) is not None for i in active)
                 ),
-                "active_training_pool_is_734": (
-                    len(catalog.exact_collectible_ids) == 734
+                "active_training_pool_matches_audit": (
+                    set(catalog.exact_collectible_ids) == {int(i) for i, row in coverage["classifications"].items()
+                        if row["clause_audit"]["status"] == "mapped_exact" and int(i) in active} - excluded_ids
                 ),
             },
             metrics={
@@ -421,12 +448,18 @@ def build_report() -> dict[str, object]:
             "1.15.6",
             "10,000-game stratified sampling",
             checks={
+                "all_class_pairs_both_policies": strata == expected_strata,
+                "unique_games": (
+                    len(sampling["games"]) == 10_000
+                    and {row["game_id"] for row in sampling["games"]} == set(range(10_000))
+                ),
                 "report_passed": sampling_summary["passed"] is True,
                 "completed_10000": (
                     sampling_summary["completed_games"] == 10_000
                 ),
-                "all_735_deck_cards_sampled": (
-                    sampling_summary["deck_exact_card_count"] == 735
+                "all_current_deck_cards_sampled": (
+                    sampled_ids == active == set(catalog.exact_collectible_ids)
+                    and sampling_summary["deck_exact_card_count"] == total
                     and sampling_summary[
                         "deck_exact_card_coverage_rate"
                     ] == 1.0
@@ -449,6 +482,8 @@ def build_report() -> dict[str, object]:
                 ),
             },
             metrics={
+                "random_games": sampling_summary["counts_by_sampling"]["random_legal"],
+                "model_games": sampling_summary["counts_by_sampling"]["current_policy"],
                 "games": sampling_summary["completed_games"],
                 "strata": sampling_summary["sampling_strata"],
                 "mask_checks": sampling_summary["mask_checks"],
@@ -458,14 +493,14 @@ def build_report() -> dict[str, object]:
                 "replays": sampling_summary["replay_checks"],
             },
             evidence=[
-                "data/reports/card_bug_audit/full_pool_sampling_10000.json",
+                EVIDENCE_PATHS["sampling_10000"].as_posix(),
                 (
                     "data/reports/card_bug_audit/"
                     "full_pool_sampling_10000_failed_20260730.json"
                 ),
             ],
             conclusion=(
-                "The post-fix run passes all 98 strata. The earlier failed "
+                "Current rotation sample. The earlier failed "
                 f"run remains preserved with "
                 f"{failed_sampling_summary['exception_count']} exceptions "
                 "and is not overwritten."
@@ -553,6 +588,29 @@ def build_report() -> dict[str, object]:
             "1.15.9",
             "frozen implementation manifests",
             checks={
+                "run_matches_current_sources": all(
+                    frozen[key] == run[key]
+                    for key in (
+                        "swb_sha256", "sampler_sha256", "catalog_sha256",
+                        "training_pool_sha256", "database_sha256", "rules_sha256",
+                    )
+                ),
+                "training_matches_catalog_and_rules": (
+                    evidence["training_metrics"]["versions"]["catalog_sha256"]
+                    == frozen["catalog_sha256"]
+                    and evidence["training_metrics"]["versions"]["rulebook_sha256"]
+                    == frozen["rules_sha256"]
+                    and _sha256(EVIDENCE_PATHS["training_metrics"])
+                    == run["training_metrics_sha256"]
+                    and _sha256(Path("scripts/train_ppo.py")) == run["trainer_sha256"]
+                ),
+                "sampling_file_matches": (
+                    _sha256(EVIDENCE_PATHS["sampling_10000"]) == run["sampling_sha256"]
+                ),
+                "trained_checkpoint_matches": (
+                    frozen["checkpoint_sha256"] == sampling["inputs"]["checkpoint_sha256"]
+                    == run["checkpoint_sha256"]
+                ),
                 "sampling_database_hash_matches": (
                     frozen["database_sha256"]
                     == sampling["inputs"]["database_sha256"]
@@ -569,8 +627,8 @@ def build_report() -> dict[str, object]:
                     )
                 ),
                 "catalog_counts_frozen": (
-                    frozen["audited_exact_collectible_count"] == 735
-                    and frozen["trainable_collectible_count"] == 734
+                    frozen["audited_exact_collectible_count"] == coverage_counts["covered_exact"]
+                    and frozen["trainable_collectible_count"] == coverage_counts["covered_exact"] - len(excluded_ids)
                 ),
                 "observation_manifests_frozen": (
                     set(frozen["observation"])
@@ -613,7 +671,7 @@ def build_report() -> dict[str, object]:
         "schema_version": 1,
         "report_kind": "swb_card_bug_audit_final_gate",
         "checklist_stage": "1.15",
-        "audit_date": "2026-07-31",
+        "audit_date": run["audit_date"],
         "inputs": {
             key: {
                 "path": path.as_posix(),
@@ -628,8 +686,8 @@ def build_report() -> dict[str, object]:
             "passed_gate_count": len(gates) - len(failed_gates),
             "failed_gate_count": len(failed_gates),
             "failed_gates": failed_gates,
-            "collectible_audited": 735,
-            "generated_audited": 91,
+            "collectible_audited": total,
+            "generated_audited": token_count,
             "trainable_collectible": len(catalog.exact_collectible_ids),
             "excluded_pending_ruling": len(
                 catalog.excluded_collectible_ids
@@ -675,23 +733,21 @@ def render_json(report: Mapping[str, object]) -> str:
 def render_markdown(report: Mapping[str, object]) -> str:
     summary = report["summary"]
     frozen = report["frozen"]
+    sample = next(g for g in report["gates"] if g["gate_id"] == "1.15.6")
+    m = sample["metrics"]
     lines = [
         "# 卡牌 Bug 审计最终报告",
         "",
-        "审计日期：2026-07-31",
+        "Rotation 2026-12-18",
         "",
         "## 结论",
         "",
         (
             f"完整卡池门禁 {summary['passed_gate_count']}/"
-            f"{summary['gate_count']} 通过。735 张可收集卡和 91 张衍生卡"
-            "均保留逐条审计证据；P0/P1 未关闭 Bug 为 0。"
+            f"{summary['gate_count']} 通过。当前轮换共 {summary['collectible_audited']} 张，"
+            f"训练候选 {summary['trainable_collectible']} 张。"
         ),
-        (
-            "当前新采样训练池为 734 张可收集卡；《帕梅拉的舞蹈》因"
-            " `SWB-RULING-SET-STATS-TEMP-001` 尚无直接官方裁定而被显式"
-            "排除，但仍可解析、审计和历史回放。"
-        ),
+        f"审核日期 {report['audit_date']}。",
         "",
         "## 门禁结果",
         "",
@@ -713,10 +769,8 @@ def render_markdown(report: Mapping[str, object]) -> str:
         "## 10,000 局分层采样",
         "",
         (
-            "最终报告完成 10,000/10,000 局、98 个分层、909,158 次 mask "
-            "检查和 98 次固定 seed 重放；异常、截断、非法动作、placeholder、"
-            "mask mismatch 和重放失败均为 0。更早失败报告未被覆盖，仍保留"
-            "两次非正生命不变量异常和 194 个 placeholder，作为本轮修复来源。"
+            f"{m['games']:,} 局、{m['strata']} 个分层、{m['mask_checks']:,} 次 mask "
+            f"检查和 {m['replays']} 次固定 seed 重放。结果 {sample['status']}。"
         ),
         "",
         "## Runtime coverage 解释",
@@ -728,6 +782,8 @@ def render_markdown(report: Mapping[str, object]) -> str:
         ),
         "",
         "## 冻结标识",
+        f"- 工作树 Python 源码 SHA-256：`{frozen['swb_sha256']}`",
+        f"- 模型 SHA-256：`{frozen['checkpoint_sha256']}`",
         "",
         f"- 规则引擎提交：`{frozen['rules_engine_commit']}`",
         f"- Catalog 策略提交：`{frozen['catalog_policy_commit']}`",
@@ -748,7 +804,7 @@ def render_markdown(report: Mapping[str, object]) -> str:
     lines.extend([
         "",
         "机器可读完整结果："
-        "`data/reports/card_bug_audit/final_gate.json`。",
+        f"`{DEFAULT_OUTPUT.as_posix()}`。",
     ])
     return "\n".join(lines) + "\n"
 

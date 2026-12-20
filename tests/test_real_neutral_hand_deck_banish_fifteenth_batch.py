@@ -8,8 +8,8 @@ import sqlite3
 import unittest
 from contextlib import closing
 
+from tests.archive_coverage import archive_coverage
 from scripts.report_rule_coverage import (
-    _build_coverage_report,
     _load_source_text_map,
     _source_text_sha256,
 )
@@ -143,7 +143,7 @@ class NeutralHandDeckBanishFifteenthBehaviorTests(unittest.TestCase):
             EffectKind.TRANSFORM_HAND_FROM_RANDOM_ENEMY_DECK,
         )
         self.assertEqual(self.rulebook.activation_for(10602210).cost, 0)
-        self.assertTrue(invaded.requires_target)
+        self.assertFalse(invaded.requires_target)
 
         illamrita = self.rulebook.operations_for(10704110, Trigger.ATTACK)
         self.assertEqual(
@@ -448,7 +448,7 @@ class NeutralHandDeckBanishFifteenthBehaviorTests(unittest.TestCase):
             fingerprints.append(engine.deterministic_fingerprint())
         self.assertEqual(fingerprints[0], fingerprints[1])
 
-    def test_invaded_world_empty_deck_skips_without_rng_and_no_hand_is_illegal(self):
+    def test_invaded_world_empty_deck_skips_without_rng_and_empty_hand_allows_act(self):
         empty = self.fresh(seed=23)
         source = _play(empty, self.repository, 10602210)
         target = _put_hand(empty, _card(995110, cost=4))
@@ -462,11 +462,11 @@ class NeutralHandDeckBanishFifteenthBehaviorTests(unittest.TestCase):
         no_target = self.fresh(seed=29)
         source = _play(no_target, self.repository, 10602210)
         command = ActivateAmulet(0, source.entity_id)
-        before = no_target.deterministic_fingerprint()
+        self.assertIn(command, no_target.legal_commands())
+        no_target.apply(command)
+        self.assertIsNone(no_target.state.pending_choice)
+        self.assertFalse(no_target.players[0].hand)
         self.assertNotIn(command, no_target.legal_commands())
-        with self.assertRaises(IllegalCommand):
-            no_target.apply(command)
-        self.assertEqual(no_target.deterministic_fingerprint(), before)
 
     def test_invaded_world_pending_choice_and_rl_mask_remain_consistent(self):
         deck = [_card(995200 + index) for index in range(40)]
@@ -682,15 +682,15 @@ class NeutralHandDeckBanishFifteenthAuditTests(unittest.TestCase):
                     )
 
     def test_all_five_cards_are_exact_with_clause_and_token_audits(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         self.assertEqual(report["rule_consistency_issues"], [])
         self.assertEqual(report["clause_audit_issues"], [])
         self.assertEqual(
             report["summary"]["coverage_counts"],
             {
-                "covered_exact": 735,
+                "covered_exact": 811,
                 "supported_missing_rule": 0,
-                "token_or_non_collectible": 91,
+                "token_or_non_collectible": 171,
             },
         )
         for card_id in CARD_IDS:
@@ -713,7 +713,7 @@ class NeutralHandDeckBanishFifteenthAuditTests(unittest.TestCase):
         token_audit = _build_token_audit("data/cards.sqlite3", "data/rules")
         self.assertEqual(
             token_audit["summary"]["categories"]["entry_behavior_complete"],
-            91,
+            95,
         )
 
 

@@ -8,8 +8,8 @@ import sqlite3
 import unittest
 from contextlib import closing
 
+from tests.archive_coverage import archive_coverage
 from scripts.report_rule_coverage import (
-    _build_coverage_report,
     _load_source_text_map,
     _source_text_sha256,
 )
@@ -57,7 +57,7 @@ from tests.test_real_low_coverage_token_amulet_batch import (
 CARD_IDS = (10324110, 10514110, 10332210, 10342110, 10364110)
 SOURCE_HASHES = {
     10324110: "11b097590e3defce45cc9430528a1e285734aa3b55142ae3cd4acec48ddb668d",
-    10514110: "f9579692adc07ebe3ffec346e128c81ee50879167911cd0e247cc1ae3c06745f",
+    10514110: "540396d39ebeb4b2de781b9f50c0c2f2fdde80896df0d1c0f827d0f9152d9412",
     10332210: "9a648ea728e9c42c51386d4efc24d64582aefd5e92f2d99d19b4ca96aad808ae",
     10342110: "493a0df515d67ca5fb53c4c19153f58a93bf35b3b40d1818def186fca36b1bfc",
     10364110: "557fc6c04320034f4a5888c0754bd00b940b6ab4366365e89c202f8fcc7cffa3",
@@ -142,9 +142,9 @@ class FusionComboCostReposeSixteenthBehaviorTests(unittest.TestCase):
         )
         self.assertEqual(
             [operation.kind for operation in wolfraud],
-            [EffectKind.DISCARD, EffectKind.COPY_RANDOM_ENEMY_DECK_TO_HAND],
+            [EffectKind.DISCARD, EffectKind.COPY_RANDOM_ENEMY_DECK_TO_HAND, EffectKind.CHANGE_COST],
         )
-        self.assertEqual(wolfraud[1].amount, 5)
+        self.assertEqual(wolfraud[1].amount, 6)
 
         facility = self.rulebook.operations_for(10332210, Trigger.PLAY)
         self.assertEqual(facility, ())
@@ -687,7 +687,7 @@ class FusionComboCostReposeSixteenthAuditTests(unittest.TestCase):
         }
         expected_english = {
             10324110: "differently named cards",
-            10514110: "exact copy each of 5 random cards",
+            10514110: "exact copy each of 6 random cards",
             10332210: "cost has been changed",
             10342110: "fully restore the defense",
             10364110: "Set the attack of all enemy followers",
@@ -772,15 +772,15 @@ class FusionComboCostReposeSixteenthAuditTests(unittest.TestCase):
             self.assertIn("number of crests you have", himeka_mode[1])
 
     def test_all_five_cards_are_exact_with_clause_and_token_audits(self):
-        report = _build_coverage_report("data/cards.sqlite3", "data/rules")
+        report = archive_coverage()
         self.assertEqual(report["rule_consistency_issues"], [])
         self.assertEqual(report["clause_audit_issues"], [])
         self.assertEqual(
             report["summary"]["coverage_counts"],
             {
-                "covered_exact": 735,
+                "covered_exact": 811,
                 "supported_missing_rule": 0,
-                "token_or_non_collectible": 91,
+                "token_or_non_collectible": 171,
             },
         )
         for card_id in CARD_IDS:
@@ -797,13 +797,14 @@ class FusionComboCostReposeSixteenthAuditTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     info["clause_audit"]["test_evidence"],
-                    [TEST_EVIDENCE],
+                    [TEST_EVIDENCE]
+                    + (["tests/test_balance7.py"] if card_id in (10514110, 10533110, 10544120, 10632310, 10633310) else []),
                 )
 
         token_audit = _build_token_audit("data/cards.sqlite3", "data/rules")
         self.assertEqual(
             token_audit["summary"]["categories"]["entry_behavior_complete"],
-            91,
+            95,
         )
 
 

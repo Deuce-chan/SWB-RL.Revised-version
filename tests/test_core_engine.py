@@ -160,7 +160,7 @@ class CoreEngineTests(unittest.TestCase):
         engine.apply(choice)
         self.assertEqual(engine.state.phase, Phase.MAIN)
         self.assertEqual(engine.players[1].board, [])
-        self.assertEqual(engine.players[0].graveyard[-1].definition.card_id, spell.card_id)
+        self.assertEqual([c.definition.card_id for c in engine.players[0].graveyard], [spell.card_id])
 
     def test_same_seed_command_replay_fingerprint_matches_real_rules(self) -> None:
         rulebook = RuleBook.from_directory("data/rules")

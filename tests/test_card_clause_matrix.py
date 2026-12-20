@@ -24,8 +24,8 @@ from scripts.report_rule_coverage import _source_text_sha256
 
 
 ROOT = Path(__file__).resolve().parents[1]
-JSON_REPORT = ROOT / "data/reports/card_bug_audit/card_clause_matrix.json"
-MARKDOWN_REPORT = ROOT / "data/reports/card_bug_audit/card_clause_matrix.md"
+JSON_REPORT = ROOT / "data/reports/rotation_1218/card_clause_matrix.json"
+MARKDOWN_REPORT = ROOT / "data/reports/rotation_1218/card_clause_matrix.md"
 
 
 def _build():
@@ -35,8 +35,8 @@ def _build():
         rules_directory=ROOT / DEFAULT_RULES,
         coverage_report=ROOT / DEFAULT_COVERAGE,
         token_audit=ROOT / DEFAULT_TOKEN_AUDIT,
-        baseline_report=ROOT / DEFAULT_BASELINE,
-        closure_report=ROOT / DEFAULT_CLOSURE,
+        baseline_report=ROOT / "data/reports/rotation_1218" / DEFAULT_BASELINE.name,
+        closure_report=ROOT / "data/reports/rotation_1218" / DEFAULT_CLOSURE.name,
     )
 
 
@@ -47,26 +47,26 @@ class CardClauseMatrixTests(unittest.TestCase):
 
     def test_matrix_has_one_stable_card_row_per_training_closure_card(self):
         summary = self.report["summary"]
-        self.assertEqual(summary["card_count"], 147)
-        self.assertEqual(summary["collectible_count"], 116)
-        self.assertEqual(summary["non_collectible_count"], 31)
+        self.assertEqual(summary["card_count"], 310)
+        self.assertEqual(summary["collectible_count"], 269)
+        self.assertEqual(summary["non_collectible_count"], 41)
         self.assertEqual(
             [card["card_id"] for card in self.report["cards"]],
             sorted(card["card_id"] for card in self.report["cards"]),
         )
         self.assertEqual(
             len({card["audit_id"] for card in self.report["cards"]}),
-            147,
+            310,
         )
 
     def test_main_and_alternate_mode_texts_are_independent_clause_rows(self):
         summary = self.report["summary"]
-        self.assertEqual(summary["clause_count"], 161)
-        self.assertEqual(summary["clause_kinds"]["main_skill"], 143)
-        self.assertEqual(summary["clause_kinds"]["alternate_mode"], 18)
-        self.assertEqual(summary["source_hash_registry_validated"], 145)
-        self.assertEqual(summary["source_hash_frozen_by_matrix"], 1)
-        self.assertEqual(summary["source_hash_not_applicable"], 1)
+        self.assertEqual(summary["clause_count"], 331)
+        self.assertEqual(summary["clause_kinds"]["main_skill"], 304)
+        self.assertEqual(summary["clause_kinds"]["alternate_mode"], 27)
+        self.assertEqual(summary["source_hash_registry_validated"], 305)
+        self.assertEqual(summary["source_hash_frozen_by_matrix"], 3)
+        self.assertEqual(summary["source_hash_not_applicable"], 2)
         clause_ids = [
             clause["clause_id"]
             for card in self.report["cards"]

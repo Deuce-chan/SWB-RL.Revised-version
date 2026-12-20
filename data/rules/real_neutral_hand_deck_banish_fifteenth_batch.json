@@ -96,7 +96,7 @@
         {
           "kind": "transform_hand_from_random_enemy_deck",
           "target": "own_hand",
-          "requires_target": true
+          "requires_target": false
         }
       ]
     },
