@@ -41,6 +41,14 @@ A successful run reports `OK` and writes a completed match to `rotation-smoke.lo
 
 ## Rotation evaluation
 
+The 516-card run at [0399c3c](https://github.com/Deuce-chan/SWB-RL.Revised-version/commit/0399c3cdcd7067756144267af81fa4bdca902465) completed **10,000 games** across all 49 ordered class pairings. Download [rotation-516-sampling-10000-0399c3c.json.gz](https://github.com/Deuce-chan/SWB-RL.Revised-version/releases/download/Deicide-in-Nacreheim-v1.0.0-rotation/rotation-516-sampling-10000-0399c3c.json.gz). The run used 9,804 random-legal games and 196 policy games with a new CPU PPO checkpoint trained for 4,096 steps on this rulebook. The previous checkpoint was incompatible. All 98 replay checks matched. Across 907,288 action-mask checks there were no mismatches, illegal actions, placeholder events, exceptions or truncated games. All 516 cards appeared in decks. This measures simulation stability and deck coverage. Individual card effects still require targeted tests.
+
+The master seed was 120012 and the training seed was 20261219. The report retains the checkpoint filename and digest. The model is not included.
+
+`rotation-516-sampling-10000-0399c3c.json.gz` SHA-256 · `6699b246956c91736ac1544b432faba016e2d841745c7acecc4a76103303ccd9`
+
+### Previous run
+
 The [release](https://github.com/Deuce-chan/SWB-RL.Revised-version/releases/tag/Deicide-in-Nacreheim-v1.0.0-rotation) includes [rotation-516-sampling-10000.json.gz](https://github.com/Deuce-chan/SWB-RL.Revised-version/releases/download/Deicide-in-Nacreheim-v1.0.0-rotation/rotation-516-sampling-10000.json.gz), a compressed historical sample of the 516-card pool. It recorded **10,000 completed games** (9,804 random-legal and 196 policy games), 98 replay checks and 910,018 action-mask checks. A local checkpoint path was reduced to its filename. The sample predates later rule fixes and does not establish results for the current commit. Assets prefixed `upstream-735-` belong to the original project, including a failed run.
 
 SHA-256 of the compressed file: `78984c835bf61efd16dc43c91ab508460aaab8ed27989a8f18b9531dc95e4189`

@@ -38,6 +38,14 @@ $env:PYTHONUTF8 = "1"
 
 本次快照包含 **516 张可组牌卡牌**，包括基础卡、第 5 至 10 弹及第 1 弹特例「ストームブラスト」（10131320）。SQLite 共保存 982 个条目，其中包含轮换范围外的卡牌和 95 个生成卡条目。详见[卡包配置](data/rotation_packs.json)与[例外规则](swb/db/repository.py)。本快照不会自动跟随游戏更新。
 
+在 [0399c3c](https://github.com/Deuce-chan/SWB-RL.Revised-version/commit/0399c3cdcd7067756144267af81fa4bdca902465) 的 516 张卡环境中，全部 49 种有序职业组合共完成 **10,000 场** 对战。下载 [rotation-516-sampling-10000-0399c3c.json.gz](https://github.com/Deuce-chan/SWB-RL.Revised-version/releases/download/Deicide-in-Nacreheim-v1.0.0-rotation/rotation-516-sampling-10000-0399c3c.json.gz)。随机合法行动 9,804 场，策略模型 196 场。旧模型与新规则不兼容，因此在新规则下用 CPU 重新训练了 4,096 步的 PPO 测试模型。98 次回放全部一致。907,288 次行动掩码检查均匹配，无非法行动、占位事件、异常或提前截断。全部 516 张卡均出现在牌组中。逐卡效果仍需专项测试。
+
+对战种子为 120012，训练种子为 20261219。报告仅保留模型文件名及摘要，不附带模型。
+
+`rotation-516-sampling-10000-0399c3c.json.gz` SHA-256 · `6699b246956c91736ac1544b432faba016e2d841745c7acecc4a76103303ccd9`
+
+### 历史记录
+
 [发布页](https://github.com/Deuce-chan/SWB-RL.Revised-version/releases/tag/Deicide-in-Nacreheim-v1.0.0-rotation)提供 [rotation-516-sampling-10000.json.gz](https://github.com/Deuce-chan/SWB-RL.Revised-version/releases/download/Deicide-in-Nacreheim-v1.0.0-rotation/rotation-516-sampling-10000.json.gz)。这份 516 张卡的历史记录包含 10,000 场对战（随机合法行动 9,804 场、策略模型 196 场）、98 次回放核验及 910,018 次行动掩码检查。模型路径仅保留文件名。此后规则又有修改，不能将历史结果视为当前提交的测试结果。`upstream-735-` 文件为上游旧版记录，包含一次失败的测试。
 
 压缩文件 SHA-256 为 `78984c835bf61efd16dc43c91ab508460aaab8ed27989a8f18b9531dc95e4189`。
