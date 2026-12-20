@@ -24,6 +24,8 @@ This is an unofficial continuation of [jacklee12312/SWB-RL](https://github.com/j
 
 This snapshot has **516 eligible cards** across Basic and sets 5–10, including the set 1 exception Storm Blast (10131320). The SQLite catalog stores 982 entries, including out-of-rotation cards and 95 generated entries. The [pack configuration](data/rotation_packs.json) and [eligibility rule](swb/db/repository.py) define the snapshot. It does not track live balance changes automatically.
 
+[Support this project on Ko-fi](https://ko-fi.com/duecechan)
+
 ## Quick start
 
 Use the repository root of the current `main` checkout or its extracted ZIP. The original v1 tag predates these instructions. The bundled database is ready to use. On Windows with Python 3.12, run the following commands in PowerShell.

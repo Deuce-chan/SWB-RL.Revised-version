@@ -19,6 +19,8 @@ SWB RL 是一个面向 Shadowverse: Worlds Beyond（下文简称 SWB）的确定
 
 **规则变更与问答** · [日本語版](docs/rule-revisions.ja.md) · [English](docs/rule-revisions.md)
 
+[在 Ko-fi 上支持本项目](https://ko-fi.com/duecechan)
+
 ## 快速开始
 
 请在当前 `main` 分支或其 ZIP 解压后的项目根目录运行。原始 v1 标签早于本次文档修订。使用 Windows、PowerShell 和 Python 3.12 即可验证，无需下载模型、研究报告或重新构建数据库。
