@@ -1,0 +1,14 @@
+{
+  "curve": 0.48,
+  "sequence": 1,
+  "duplicates": -1,
+  "expensive": -1,
+  "epp": 0.8,
+  "keep:10934110": 3,
+  "keep:10931310": -2,
+  "pair:10931310:10934110": 3,
+  "keep:10042310": 1.6,
+  "keep:10844120": 2.5,
+  "keep:10714110": 1.8,
+  "dragon_ramp_with_dunames": 1.8
+}

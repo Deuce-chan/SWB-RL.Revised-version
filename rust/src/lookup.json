@@ -1,0 +1,453 @@
+{
+  "localized": {
+    "class": {
+      "0": {
+        "chs": "中立",
+        "cht": "中立",
+        "eng": "Neutral",
+        "jpn": "ニュートラル",
+        "kor": "중립"
+      },
+      "1": {
+        "chs": "精灵",
+        "cht": "精靈",
+        "eng": "Forestcraft",
+        "jpn": "エルフ",
+        "kor": "엘프"
+      },
+      "2": {
+        "chs": "皇家护卫",
+        "cht": "皇家護衛",
+        "eng": "Swordcraft",
+        "jpn": "ロイヤル",
+        "kor": "로얄"
+      },
+      "3": {
+        "chs": "巫师",
+        "cht": "巫師",
+        "eng": "Runecraft",
+        "jpn": "ウィッチ",
+        "kor": "위치"
+      },
+      "4": {
+        "chs": "龙族",
+        "cht": "龍族",
+        "eng": "Dragoncraft",
+        "jpn": "ドラゴン",
+        "kor": "드래곤"
+      },
+      "5": {
+        "chs": "梦魇",
+        "cht": "夢魘",
+        "eng": "Abysscraft",
+        "jpn": "ナイトメア",
+        "kor": "나이트메어"
+      },
+      "6": {
+        "chs": "主教",
+        "cht": "主教",
+        "eng": "Havencraft",
+        "jpn": "ビショップ",
+        "kor": "비숍"
+      },
+      "7": {
+        "chs": "超越者",
+        "cht": "超越者",
+        "eng": "Portalcraft",
+        "jpn": "ネメシス",
+        "kor": "네메시스"
+      }
+    },
+    "rarity": {
+      "1": {
+        "chs": "铜",
+        "cht": "銅",
+        "eng": "Bronze",
+        "jpn": "ブロンズ",
+        "kor": "브론즈"
+      },
+      "2": {
+        "chs": "银",
+        "cht": "銀",
+        "eng": "Silver",
+        "jpn": "シルバー",
+        "kor": "실버"
+      },
+      "3": {
+        "chs": "金",
+        "cht": "金",
+        "eng": "Gold",
+        "jpn": "ゴールド",
+        "kor": "골드"
+      },
+      "4": {
+        "chs": "虹",
+        "cht": "虹",
+        "eng": "Legendary",
+        "jpn": "レジェンド",
+        "kor": "레전드"
+      }
+    },
+    "type": {
+      "1": {
+        "chs": "随从",
+        "cht": "隨從",
+        "eng": "Follower",
+        "jpn": "フォロワー",
+        "kor": "추종자"
+      },
+      "2": {
+        "chs": "护符",
+        "cht": "護符",
+        "eng": "Amulet",
+        "jpn": "アミュレット",
+        "kor": "부적"
+      },
+      "3": {
+        "chs": "法术",
+        "cht": "法術",
+        "eng": "Spell",
+        "jpn": "スペル",
+        "kor": "마법"
+      }
+    }
+  },
+  "abilities": [
+    [
+      "连击",
+      "placeholder",
+      [
+        "check_play"
+      ],
+      []
+    ],
+    [
+      "协作",
+      "placeholder",
+      [
+        "check_play"
+      ],
+      []
+    ],
+    [
+      "魔力增幅",
+      "placeholder",
+      [
+        "card_played"
+      ],
+      [
+        "魔力增幅时"
+      ]
+    ],
+    [
+      "土之秘术",
+      "implemented",
+      [
+        "card_played"
+      ],
+      []
+    ],
+    [
+      "土之印",
+      "implemented",
+      [],
+      []
+    ],
+    [
+      "觉醒",
+      "placeholder",
+      [
+        "check_play"
+      ],
+      []
+    ],
+    [
+      "死灵术",
+      "placeholder",
+      [
+        "card_played"
+      ],
+      [
+        "唤灵"
+      ]
+    ],
+    [
+      "亡者召还",
+      "placeholder",
+      [
+        "card_played"
+      ],
+      []
+    ],
+    [
+      "疾驰",
+      "implemented",
+      [],
+      []
+    ],
+    [
+      "突进",
+      "implemented",
+      [],
+      []
+    ],
+    [
+      "守护",
+      "implemented",
+      [],
+      []
+    ],
+    [
+      "必杀",
+      "implemented",
+      [
+        "after_damage"
+      ],
+      [
+        "毁灭"
+      ]
+    ],
+    [
+      "潜行",
+      "implemented",
+      [
+        "before_attack"
+      ],
+      []
+    ],
+    [
+      "吸血",
+      "implemented",
+      [
+        "after_damage"
+      ],
+      [
+        "虹吸"
+      ]
+    ],
+    [
+      "倒数",
+      "partial",
+      [
+        "turn_started"
+      ],
+      [
+        "吟唱"
+      ]
+    ],
+    [
+      "威慑",
+      "implemented",
+      [],
+      []
+    ],
+    [
+      "灵气",
+      "implemented",
+      [],
+      [
+        "无敌",
+        "光纹",
+        "光紋"
+      ]
+    ],
+    [
+      "屏障",
+      "implemented",
+      [
+        "after_damage"
+      ],
+      [
+        "障壁"
+      ]
+    ],
+    [
+      "瞬念召唤",
+      "implemented",
+      [
+        "turn_started"
+      ],
+      []
+    ],
+    [
+      "入场曲",
+      "partial",
+      [
+        "follower_summoned"
+      ],
+      []
+    ],
+    [
+      "谢幕曲",
+      "partial",
+      [
+        "follower_destroyed"
+      ],
+      []
+    ],
+    [
+      "进化时",
+      "implemented",
+      [
+        "follower_evolved"
+      ],
+      []
+    ],
+    [
+      "超进化时",
+      "implemented",
+      [
+        "follower_super_evolved"
+      ],
+      []
+    ],
+    [
+      "攻击时",
+      "implemented",
+      [
+        "before_attack"
+      ],
+      []
+    ],
+    [
+      "交战时",
+      "implemented",
+      [
+        "before_combat"
+      ],
+      []
+    ],
+    [
+      "爆能强化",
+      "placeholder",
+      [
+        "check_play"
+      ],
+      []
+    ],
+    [
+      "激奏",
+      "placeholder",
+      [
+        "check_play"
+      ],
+      []
+    ],
+    [
+      "结晶",
+      "placeholder",
+      [
+        "check_play"
+      ],
+      []
+    ],
+    [
+      "模式",
+      "placeholder",
+      [
+        "check_play"
+      ],
+      []
+    ],
+    [
+      "融合",
+      "partial",
+      [
+        "check_play"
+      ],
+      []
+    ],
+    [
+      "策动",
+      "implemented",
+      [
+        "card_played"
+      ],
+      [
+        "启动"
+      ]
+    ],
+    [
+      "纹章",
+      "placeholder",
+      [
+        "card_played"
+      ],
+      []
+    ],
+    [
+      "信仰",
+      "partial",
+      [
+        "card_played"
+      ],
+      []
+    ],
+    [
+      "奥义",
+      "implemented",
+      [
+        "check_play"
+      ],
+      [
+        "解放奥义"
+      ]
+    ]
+  ],
+  "keywords": {
+    "连击": "连击",
+    "协作": "协作",
+    "魔力增幅": "魔力增幅",
+    "魔力增幅时": "魔力增幅",
+    "土之秘术": "土之秘术",
+    "土之印": "土之印",
+    "觉醒": "觉醒",
+    "死灵术": "死灵术",
+    "唤灵": "死灵术",
+    "亡者召还": "亡者召还",
+    "疾驰": "疾驰",
+    "突进": "突进",
+    "守护": "守护",
+    "必杀": "必杀",
+    "毁灭": "必杀",
+    "潜行": "潜行",
+    "吸血": "吸血",
+    "虹吸": "吸血",
+    "倒数": "倒数",
+    "吟唱": "倒数",
+    "威慑": "威慑",
+    "灵气": "灵气",
+    "无敌": "灵气",
+    "光纹": "灵气",
+    "光紋": "灵气",
+    "屏障": "屏障",
+    "障壁": "屏障",
+    "瞬念召唤": "瞬念召唤",
+    "入场曲": "入场曲",
+    "谢幕曲": "谢幕曲",
+    "进化时": "进化时",
+    "超进化时": "超进化时",
+    "攻击时": "攻击时",
+    "交战时": "交战时",
+    "爆能强化": "爆能强化",
+    "激奏": "激奏",
+    "结晶": "结晶",
+    "模式": "模式",
+    "融合": "融合",
+    "策动": "策动",
+    "启动": "策动",
+    "纹章": "纹章",
+    "信仰": "信仰",
+    "奥义": "奥义",
+    "解放奥义": "奥义"
+  },
+  "rotation": [
+    10000,
+    10005,
+    10006,
+    10007,
+    10008,
+    10009,
+    10010
+  ]
+}

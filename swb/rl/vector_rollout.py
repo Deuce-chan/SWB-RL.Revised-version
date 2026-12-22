@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import math
 import multiprocessing as mp
+import os
 import pickle
 import queue
 import random
@@ -975,6 +976,7 @@ class PolicyVectorRollout:
         self._processes: list[mp.Process] = []
         self._generation = 0
         self.last_timing: dict[str, float] = {}
+        self._graphs = None
 
     @property
     def processes(self) -> tuple[mp.Process, ...]:
@@ -1071,6 +1073,7 @@ class PolicyVectorRollout:
         *,
         profile_central_timing: bool,
         max_batch_size: int,
+        graphs=None,
     ) -> dict[str, float]:
         import torch
 
@@ -1140,8 +1143,9 @@ class PolicyVectorRollout:
                 np.stack([request[6] for request in requests]),
                 device=device,
             )
+            card_indices_np = np.stack([request[7] for request in requests])
             card_indices = torch.as_tensor(
-                np.stack([request[7] for request in requests]),
+                card_indices_np,
                 dtype=torch.long,
                 device=device,
             )
@@ -1185,6 +1189,10 @@ class PolicyVectorRollout:
                     )
                     distribution_start.record()
                 distribution_started = time.perf_counter()
+            elif graphs is not None:
+                logits, values, next_hidden = graphs.step(
+                    observations, hidden, card_indices, card_indices_np
+                )
             else:
                 logits, values, next_hidden = model.forward_step(
                     observations,
@@ -1471,6 +1479,18 @@ class PolicyVectorRollout:
             generators[episode_id] = generator
 
         was_training = model.training
+        if (
+            os.getenv("SWB_V41_CUDA_GRAPHS") == "1"
+            and device.type == "cuda"
+            and getattr(model, "v4_1_observation", False)
+            and not self.config.profile_central_timing
+        ):
+            from swb.rl.cuda_graphs import V41Graphs
+            if self._graphs is None or self._graphs.model is not model:
+                self._graphs = V41Graphs(model)
+            self._graphs.refresh()
+        else:
+            self._graphs = None
         model.eval()
         collection_setup_seconds = (
             time.perf_counter() - collection_setup_started
@@ -1570,6 +1590,7 @@ class PolicyVectorRollout:
                                 self.config.profile_central_timing
                             ),
                             max_batch_size=self.config.worker_count,
+                            graphs=self._graphs if policy_id == "current" else None,
                         )
                         for key, value in policy_timing.items():
                             if key == "central_max_batch_size":
@@ -1787,6 +1808,7 @@ class PolicyVectorRollout:
         return ordered
 
     def close(self, *, timeout_seconds: float = 10.0) -> None:
+        self._graphs = None
         for input_queue in self._input_queues:
             input_queue.put(None)
         for process in self._processes:

@@ -186,6 +186,11 @@ class EntityActionRecurrentActorCritic(MaskedPolicyNetwork):
         if model_dim % attention_heads:
             raise ValueError("model_dim must be divisible by attention_heads")
         self.v4_1_observation = "hand_modifier_kind" in field_layout
+        if self.v4_1_observation:
+            self.register_buffer(
+                "_player_relations", torch.tensor((1, 2), dtype=torch.long),
+                persistent=False,
+            )
         self.v4_observation = (
             "own_hand_state" in field_layout
             and not self.v4_1_observation
@@ -1122,13 +1127,10 @@ class EntityActionRecurrentActorCritic(MaskedPolicyNetwork):
             min=0,
             max=self.v41_player_class_embedding.num_embeddings - 1,
         )
-        player_relations = torch.tensor(
-            (1, 2), dtype=torch.long, device=observation.device
-        )
         player_tokens = (
             self.v41_player_projection(player_state)
             + self.v41_player_class_embedding(player_class)
-            + self.leader_relation_embedding(player_relations).unsqueeze(0)
+            + self.leader_relation_embedding(self._player_relations).unsqueeze(0)
         )
         player_tokens = player_tokens + self._v41_leader_modifier_context(
             observation, card_tokens
