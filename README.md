@@ -20,6 +20,8 @@ This is an unofficial continuation of [jacklee12312/SWB-RL](https://github.com/j
 
 **Rule changes and Q&A** · [日本語版](docs/rule-revisions.ja.md) · [English](docs/rule-revisions.md)
 
+**Card bugs fixed in the Rust port** · [Rust版で修正済みのカード不具合（日本語）](docs/rust-fixes.ja.md)
+
 ## Current Scope
 
 This snapshot has **516 eligible cards** across Basic and sets 5–10, including the set 1 exception Storm Blast (10131320). The SQLite catalog stores 982 entries, including out-of-rotation cards and 95 generated entries. The [pack configuration](data/rotation_packs.json) and [eligibility rule](swb/db/repository.py) define the snapshot. It does not track live balance changes automatically.
