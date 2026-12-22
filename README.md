@@ -24,6 +24,8 @@ This is an unofficial continuation of [jacklee12312/SWB-RL](https://github.com/j
 
 **Rust performance benchmarks** · [日本語版](docs/rust-benchmarks.ja.md) · [English](docs/rust-benchmarks.md)
 
+**Rust setup and usage** · [日本語版](docs/rust-setup.ja.md) · [English](docs/rust-setup.md)
+
 ## Current Scope
 
 This snapshot has **516 eligible cards** across Basic and sets 5–10, including the set 1 exception Storm Blast (10131320). The SQLite catalog stores 982 entries, including out-of-rotation cards and 95 generated entries. The [pack configuration](data/rotation_packs.json) and [eligibility rule](swb/db/repository.py) define the snapshot. It does not track live balance changes automatically.
