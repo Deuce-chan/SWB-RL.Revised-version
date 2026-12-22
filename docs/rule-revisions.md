@@ -74,6 +74,26 @@ If both leaders reach zero simultaneously, **the non-active player wins**. With 
 
 **Provisional.** For set 9 Dragon checks on whether a leader was attacked on the previous allied turn, an attacker destroyed after declaration but before combat does not count. Client confirmation is pending.
 
+## 8. Questions about copies and zone changes
+
+These revised rulings describe the intended behavior. The published engine may not yet implement all of them.
+
+**Q. Does a copy made by 天踏む《吊るされた男》・ローフラッド (10514110) keep the buff from the crest of 操嵩のアナテマ・ダストデイズ (10714110)?**
+
+Yes. A copy inherits the effects on the selected instance. A printed 2/2 buffed to 4/4 enters your hand as a 4/4 on either evolution. Super-evolution also reduces its cost by 1. The original stays unchanged in the opposing deck. Creating a new card with the same name is a separate operation.
+
+**Q. What if a buffed 天司長の後継・サンダルフォン (10404110) is invoked and returns to hand?**
+
+It enters the field with the buff. Returning from the field to hand resets its attack and defense to their original values.
+
+**Q. Does オーバーディメンション (10134310) preserve Spellboost counts when shuffling the hand back into the deck?**
+
+Yes. Each card keeps its own count. If a card with seven boosts is redrawn by the effect, the five explicit boosts bring it to twelve. The normal boost for playing the spell brings it to thirteen. Cards still in the deck receive neither increase. Granted Rush, Storm and stat bonuses also survive a later redraw unless they expire.
+
+**Q. Does 天司長の後継・サンダルフォン retain its Super Skybound Art progress through the Fanfare or super-evolution effect of 奥夜花・シャクドウ (10554120)?**
+
+Bonus progress for 奥義 and 解放奥義 is an exception. Treat both redraws of one ability as a single resolution. The same card returned on the first redraw and drawn on the second keeps its progress if it finishes in hand. Even if drawn on the first redraw, it loses the bonus if it finishes in the deck. A later ability cannot restore it. A different copy with the same name does not inherit the bonus.
+
 ## Verification
 
 [Instructions](../README.md#quick-start) · [Fusion](../tests/test_fusion_privacy.py) · [Discards](../tests/test_discard_privacy.py) · [Timing](../tests/test_spell_necromancy_timing.py) · [Evidence](../tests/test_evidence.py) · [Simultaneous lethal](../tests/test_simultaneous_lethal.py) · [Set 9](../tests/test_rotation09.py) · [Set 10](../tests/test_rotation10.py)
