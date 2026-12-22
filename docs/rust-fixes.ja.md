@@ -1,6 +1,6 @@
 # Rust版で修正済みのカード不具合
 
-[READMEに戻る](../README.md) · [ルール変更とQ&A](rule-revisions.ja.md)
+[READMEに戻る](../README.md) · [ルール変更とQ&A](rule-revisions.ja.md) · [English](rust-fixes.md)
 
 Rust移植時に見つかったカード処理の差分を、対戦中に確認できる形でまとめました。対象は [Rust版 b0678b0](https://github.com/Deuce-chan/SWB-RL.Revised-version/commit/b0678b0) です。日本語のカード本文と、このプロジェクトで確認した裁定を優先しています。公式の裁定集ではありません。元のPython版には異なる挙動が残っています。
 

@@ -20,7 +20,7 @@ This is an unofficial continuation of [jacklee12312/SWB-RL](https://github.com/j
 
 **Rule changes and Q&A** · [日本語版](docs/rule-revisions.ja.md) · [English](docs/rule-revisions.md)
 
-**Card bugs fixed in the Rust port** · [Rust版で修正済みのカード不具合（日本語）](docs/rust-fixes.ja.md)
+**Card bugs fixed in the Rust port** · [日本語版](docs/rust-fixes.ja.md) · [English](docs/rust-fixes.md)
 
 ## Current Scope
 
