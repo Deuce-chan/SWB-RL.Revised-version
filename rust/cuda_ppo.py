@@ -5,26 +5,36 @@ from contextlib import ExitStack
 from queue import SimpleQueue
 import hashlib
 import json
+import os
+import uuid
 import math
 from pathlib import Path
 import time
 
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+
 import numpy as np
 import torch
 from torch import nn
-from v1_env import Batch, ACTIONS, OBS, ROOT
+from v1_env import Batch, ACTIONS, OBS, BASE, CARD_SLOTS, ROOT
+from native_gae import seat_gae
 
-FORMAT = "swb-rust-v1-cuda-1"
+from v1_snapshot import source_hash, read_checkpoint, write_checkpoint, intermediate
+from v1_evaluation import Matchup, Score
 
 
 class ActorCritic(nn.Module):
     def __init__(self, hidden):
         super().__init__()
-        self.encoder = nn.Linear(OBS, hidden)
+        self.embedding = nn.Embedding(4096, 16, padding_idx=0)
+        self.encoder = nn.Linear(OBS - CARD_SLOTS + CARD_SLOTS * 16, hidden)
         self.heads = nn.Linear(hidden, ACTIONS + 1)
 
     def forward(self, x, mask):
-        scores = self.heads(torch.tanh(self.encoder(x)))
+        indices = x[:, BASE:BASE + CARD_SLOTS].long()
+        vectors = self.embedding(indices).flatten(1)
+        features = torch.cat((x[:, :BASE], vectors, x[:, BASE + CARD_SLOTS:]), dim=1)
+        scores = self.heads(torch.tanh(self.encoder(features)))
         logits = scores[:, :ACTIONS].masked_fill(~mask, -torch.inf)
         return torch.log_softmax(logits, -1), scores[:, ACTIONS]
 
@@ -113,7 +123,7 @@ class Inference:
         return tuple(value[:self.games] for value in outputs)
 
 
-def rollout(env, policy, generator):
+def rollout(env, policy, generator, match):
     """One generator owns a group. Inference and graph output copies stay on one thread."""
     frame = env.frame
     records = []
@@ -121,8 +131,6 @@ def rollout(env, policy, generator):
     lanes = np.arange(policy.games)
     stream = torch.cuda.current_stream()
     while True:
-        if (frame["status"] == 3).any():
-            raise RuntimeError("truncated lane: no update or checkpoint for this batch")
         live = frame["status"] == 0
         if not live.any():
             digest.update(frame)
@@ -137,6 +145,8 @@ def rollout(env, policy, generator):
             obs, mask = policy.obs.copy(), policy.legal.copy()
         stream.synchronize()
         ids = policy.ids if generator is None else policy.ids.copy()
+        if match is not None:
+            ids = match.select(frame, policy)
         if (ids >= ACTIONS).any() or not policy.legal[lanes, ids].all():
             raise RuntimeError("invalid GPU action")
         digest.update(ids)
@@ -148,9 +158,10 @@ def rollout(env, policy, generator):
     return records, frame["status"].astype(int) - 1, digest.hexdigest()
 
 
-def collect(envs, policy, generators, pool, inflight):
+def collect(envs, policy, generators, pool, inflight, matchups=None):
     """One outstanding step per group. Drain one model version before any update."""
-    streams = [rollout(env, policy, gen) for env, gen in zip(envs, generators)]
+    streams = [rollout(env, policy, gen, matchups[j] if matchups else None)
+               for j, (env, gen) in enumerate(zip(envs, generators, strict=True))]
     results = [None] * len(streams)
     if pool is None:
         for j, stream in enumerate(streams):
@@ -207,37 +218,20 @@ def collect(envs, policy, generators, pool, inflight):
     return results
 
 
-def seat_gae(live, seats, values, winners, gamma=0.99, lam=0.95):
-    """A terminal +1/-1 is paid at each seat's own last decision."""
-    state = np.zeros((2, len(winners)), dtype=np.float32)
-    trace = np.zeros_like(state)
-    seen = np.zeros_like(state, dtype=bool)
-    advantages = np.zeros_like(values)
-    for t in reversed(range(len(live))):
-        lanes = np.flatnonzero(live[t])
-        seat = seats[t, lanes]
-        key = (seat, lanes)
-        reward = np.where(seen[key], 0, np.where(winners[lanes] == seat, 1, -1))
-        delta = reward + gamma * state[key] - values[t, lanes]
-        trace[key] = delta + gamma * lam * trace[key]
-        state[key] = values[t, lanes]
-        seen[key] = True
-        advantages[t, lanes] = trace[key]
-    return advantages[live], (advantages + values)[live]
-
-
 def examples(records, winners, _trace):
     live, seats, obs, masks, actions, outputs = zip(*records)
-    live = np.stack(live)
+    # Discard the entire history of each truncated game, including earlier live steps.
+    done = winners < 2
+    live = np.stack(live) & done[None, :]
     old, values = torch.stack(outputs, dim=1).cpu().numpy()
-    adv, returns = seat_gae(live, np.stack(seats), values, winners)
+    adv, returns = seat_gae(live[:, done], np.stack(seats)[:, done], values[:, done], winners[done])
     return (np.stack(obs)[live], np.stack(masks)[live], np.stack(actions)[live].astype(np.int64),
             old[live], adv, returns)
 
 
 def update(model, optimizer, groups, generator, args):
     # GAE is local to a game. Normalize and shuffle only after restoring group order.
-    columns = list(zip(*(examples(*group) for group in groups)))
+    columns = list(zip(*(examples(*group) for group in groups if (group[1] < 2).any())))
     arrays = [c[0] if len(c) == 1 else np.concatenate(c) for c in columns]
     adv = arrays[4]
     arrays[4] = (adv - adv.mean()) / (adv.std() + 1e-8)
@@ -263,14 +257,6 @@ def update(model, optimizer, groups, generator, args):
     return result
 
 
-def source_hash(decks):
-    digest = hashlib.sha256()
-    for path in [ROOT/"data/cards.sqlite3", *sorted((ROOT/"data/rules").rglob("*.json")),
-                 *([decks] if decks else [])]:
-        digest.update(hashlib.sha256(path.read_bytes()).digest())
-    return digest.hexdigest()
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--games", type=int, default=32)
@@ -287,7 +273,10 @@ def main():
     parser.add_argument("--minibatch", type=int, default=512)
     parser.add_argument("--limit", type=int, default=1200)
     parser.add_argument("--eager", action="store_true")
-    parser.add_argument("--eval", action="store_true", help="greedy self-play only")
+    parser.add_argument("--eval", action="store_true", help="greedy evaluation without updates")
+    parser.add_argument("--opponent", default="self", help="self, random or a compatible checkpoint path")
+    parser.add_argument("--save-every", type=int, default=5, help="checkpoint interval in successful updates")
+    parser.add_argument("--no-save", action="store_true", help="explicitly disable automatic snapshots for benchmarks")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--save", type=Path, help="new path, never overwrites a checkpoint")
     args = parser.parse_args()
@@ -300,30 +289,43 @@ def main():
         args.inference_lanes = args.games
     if not args.games <= args.inference_lanes <= 4096:
         parser.error("expected games <= inference-lanes <= 4096")
-    if args.save and (args.eval or args.save.exists()):
+    if args.save_every < 1 or (args.no_save and args.save):
+        parser.error("expected positive --save-every and at most one of --save and --no-save")
+    if args.opponent != "self" and not args.eval:
+        parser.error("--opponent requires --eval")
+    if not args.eval and not args.no_save and not args.save:
+        args.save = ROOT / "rust/target/v1_runs" / uuid.uuid4().hex / "final.pt"
+    if args.save and (args.eval or args.save.exists() or intermediate(args.save, 1).parent.exists()):
         parser.error("training needs a new output path")
     if not torch.cuda.is_available():
         parser.error("PyTorch CUDA required")
+    torch.use_deterministic_algorithms(True)
     torch.manual_seed(args.seed)
     torch.set_float32_matmul_precision("highest")
     model = ActorCritic(args.hidden).cuda()
     optimizer = torch.optim.Adam(model.parameters(), lr=3e-4)
     config = dict(games=args.games, classes=args.classes, hidden=args.hidden, seed=args.seed,
-                  source=source_hash(args.decks), epochs=args.epochs, minibatch=args.minibatch)
+                  source=source_hash(args.decks), limit=args.limit, epochs=args.epochs, minibatch=args.minibatch)
     if args.groups > 1:
         config["groups"] = args.groups
     if args.inference_lanes != args.games:
         config["inference_lanes"] = args.inference_lanes
-    start = 0
+    start = updates = 0
     if args.checkpoint:
-        state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-        if state["format"] != FORMAT or state["config"] != config:
-            raise ValueError("expected a matching Rust V1 CUDA snapshot and configuration")
+        state = read_checkpoint(args.checkpoint, config, evaluation=args.eval)
         model.load_state_dict(state["model"])
-        optimizer.load_state_dict(state["optimizer"])
-        start = state["updates"]
+        if not args.eval:
+            optimizer.load_state_dict(state["optimizer"])
+            start, updates = state["rounds"], state["updates"]
     model.eval()
     policy = Inference(model, args.games, not args.eager, args.inference_lanes)
+    prior_updates = updates
+    score = Score()
+    opponent = None
+    if args.opponent not in ("self", "random"):
+        rival = ActorCritic(args.hidden)
+        rival.load_state_dict(read_checkpoint(Path(args.opponent), config, evaluation=True)["model"])
+        opponent = Inference(rival.cuda().eval(), args.games, not args.eager, args.inference_lanes)
     total = args.games * args.groups
     with ExitStack() as stack:
         envs = [stack.enter_context(Batch(
@@ -340,29 +342,44 @@ def main():
             generators = [None if args.eval else torch.Generator(device="cuda").manual_seed(offset+j)
                           for j in range(args.groups)]
             t = time.perf_counter()
-            groups = collect(envs, policy, generators, pool, args.inflight)
+            matches = None
+            if args.eval and args.opponent != "self":
+                matches = [Matchup(args.games, i * total + j * args.games, args.seed, opponent)
+                           for j in range(args.groups)]
+            groups = collect(envs, policy, generators, pool, args.inflight, matches)
             elapsed = time.perf_counter() - t
             winners = np.concatenate([g[1] for g in groups])
+            completed = winners[winners < 2]
             traces = [g[2] for g in groups]
             digest = traces[0] if len(traces) == 1 else hashlib.sha256("".join(traces).encode()).hexdigest()
             stats = dict(index=i, graphs=not args.eager, trace=digest, games=total,
-                         wins=np.bincount(winners, minlength=2).tolist(),
+                         completed=len(completed), truncated=total-len(completed),
+                         wins=np.bincount(completed, minlength=2).tolist(),
                          rollout_s=elapsed, games_s=total/elapsed)
             if args.groups > 1:
                 stats.update(group_traces=traces, inflight=args.inflight)
             if args.inference_lanes != args.games:
                 stats["inference_lanes"] = args.inference_lanes
-            if not args.eval:
+            if matches:
+                stats["opponent"] = args.opponent
+                stats["evaluation"] = score.record(groups, matches)
+            if not args.eval and len(completed):
                 model.train()
                 t = time.perf_counter()
                 stats["loss"] = update(model, optimizer, groups, generators[0], args)
                 stats["training_s"] = time.perf_counter()-t
                 model.eval()
+                updates += 1
+            if not args.eval:
+                stats["updates"] = updates
+                stats["skipped"] = not len(completed)
+                if args.save and updates > prior_updates:
+                    final = i + 1 == start + args.updates
+                    if final or (len(completed) and (updates == prior_updates + 1 or updates % args.save_every == 0)):
+                        path = args.save if final else intermediate(args.save, i+1)
+                        write_checkpoint(path, model, optimizer, config, i+1, updates)
+                        stats["saved"] = str(path)
             print(json.dumps(stats), flush=True)
-    if args.save:
-        with args.save.open("xb") as f:
-            torch.save(dict(format=FORMAT, config=config, model=model.state_dict(),
-                            optimizer=optimizer.state_dict(), updates=start+args.updates), f)
 
 
 if __name__ == "__main__":

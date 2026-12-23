@@ -1,5 +1,6 @@
 """Replay native actions through the original deterministic engine."""
 from verify import BIN, CardRepository, GameEngine, GameConfig, snapshot
+import hashlib
 import json
 import subprocess
 import sys
@@ -28,24 +29,30 @@ RULES = RuleBook.from_directory("data/rules")
 # Optional recorder for differential compiler tests. Only verified battles reach it.
 record_verified = None
 
-def check(seed, empty=False, structured=False, custom=None, played=None, triggers=None, engine=GameEngine, *, db="data/cards.sqlite3"):
+def check(seed, empty=False, structured=False, custom=None, played=None, triggers=None, *, expected_record=None, db="data/cards.sqlite3"):
     repo=CardRepository(db)
-    classes=[1+seed%7,1+(seed//7)%7]
-    decks=[]
-    for cl in classes:
-        pool=repo.training_pool(class_id=cl)
-        if structured and cl in (1, 3, 7):
-            pool.append(repo.get({1:10612310,3:10031310,7:10571310}[cl]))
-        decks.append((pool*40)[:40])
     if custom:
-        classes,decks=custom
+        classes, decks = custom
+    else:
+        classes = [1 + seed % 7, 1 + (seed // 7) % 7]
+        decks = []
+        for cl in classes:
+            pool = repo.training_pool(class_id=cl)
+            if structured and cl in (1, 3, 7):
+                pool.append(repo.get({1:10612310, 3:10031310, 7:10571310}[cl]))
+            decks.append((pool * 40)[:40])
     request=dict(structured=structured,seed=seed,classes=classes,decks=[[c.card_id for c in d] for d in decks],
                  mulligan=not empty,autoplay=not empty,actions=["end_turn"]*72 if empty else [])
     if structured and not custom:
         request["advice"]={"hand":{10954120:0.45}}
+    if expected_record is not None:
+        assert request == expected_record["request"], (seed, "fixture request mismatch")
     raw = subprocess.check_output([BIN/"swb", db, "battle"],input=json.dumps(request).encode())
     frames = json.loads(raw)
-    game=engine(*decks,card_resolver=repo.get,rulebook=RULES if structured else None,class_a=classes[0],class_b=classes[1],
+    if expected_record is not None:
+        assert len(frames) == expected_record["frames"], (seed, "frame count", len(frames))
+        assert hashlib.sha256(raw).hexdigest() == expected_record["digest"], (seed, "Rust replay digest")
+    game=GameEngine(*decks,card_resolver=repo.get,rulebook=RULES if structured else None,class_a=classes[0],class_b=classes[1],
                     config=GameConfig(starting_player=None,enable_mulligan=not empty,validate_invariants=True))
     game.reset(seed=seed)
     env=ShadowverseEnv(*decks,class_a=classes[0],class_b=classes[1],rulebook=game.rulebook)

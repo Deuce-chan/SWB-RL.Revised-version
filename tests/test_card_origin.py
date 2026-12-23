@@ -693,7 +693,7 @@ class ReanimateOriginTests(unittest.TestCase):
         _insert_spell(engine, spell)
 
         with patch(
-            "swb.engine.resolution.is_reanimate_eligible",
+            "swb.engine.resolution_zones.is_reanimate_eligible",
             return_value=False,
         ):
             _play(engine)

@@ -40,6 +40,7 @@ from swb.engine.faith import (
     FaithTrigger,
     FaithTriggerRule,
 )
+from swb.engine.japanese_rules import normalize_printed_operations
 from swb.engine.listeners import (
     LISTENER_EVENT_TYPES,
     CardListenerDefinition,
@@ -829,6 +830,16 @@ class RuleBook:
             | set(self._listener_defs)
             | set(self._intrinsic_keyword_defs)
         )
+        self._spellboost_cards = frozenset(
+            {cid for cid in self._passives if self.spellboost_cost_reduction(cid) > 0}
+            | {cid for cid, definitions in self._listener_defs.items()
+               if any(d.event == EventType.SPELLBOOSTED or _reads_spellboost(d.operations)
+                      or any(map(_condition_reads_spellboost, d.conditions))
+                      for d in definitions)}
+            | {cid for (cid, _), ops in self._rules.items() if _reads_spellboost(ops)}
+            | {cid for cid, modes in self._play_modes.items()
+               if any(_reads_spellboost(m.operations) for m in modes)}
+        )
         overlap = sorted(self._vanilla_card_ids & behavior_card_ids)
         if overlap:
             raise ValueError(
@@ -927,6 +938,10 @@ class RuleBook:
             if tr.trigger == trigger:
                 return tr.operations
         return ()
+
+    def tracks_spellboost(self, card_id: int) -> bool:
+        """Count boosts only when this card uses the event or its own count."""
+        return card_id in self._spellboost_cards
 
     def spellboost_cost_reduction(self, card_id: int) -> int:
         for p in self._passives.get(card_id, []):
@@ -1083,6 +1098,7 @@ class RuleBook:
                                 f"duplicate emblem id {ed.emblem_id!r}"
                             )
                         all_emblem_defs[ed.emblem_id] = ed
+            normalize_printed_operations(entries, raw_listeners)
             for entry in entries:
                 operations = tuple(
                     _parse_operation(
@@ -1809,6 +1825,29 @@ def _parse_emblem_definition(raw: dict, source_file: str, ops_parser) -> EmblemD
         on_expire=on_expire,
         last_words=last_words,
         passives=frozenset(passives),
+    )
+
+
+def _condition_reads_spellboost(condition: Condition) -> bool:
+    return condition.type is ConditionType.SOURCE_SPELLBOOST_COUNT_AT_LEAST or any(
+        map(_condition_reads_spellboost, condition.conditions)
+    )
+
+
+def _expr_reads_spellboost(expr: ValueExpression | None) -> bool:
+    return expr is not None and (
+        expr.type is ExprType.SOURCE_SPELLBOOST_COUNT
+        or any(map(_expr_reads_spellboost, expr.values))
+    )
+
+
+def _reads_spellboost(operations: tuple[EffectOperation, ...]) -> bool:
+    return any(
+        any(map(_condition_reads_spellboost, op.conditions))
+        or any(map(_expr_reads_spellboost, (
+            op.amount_expr, op.secondary_expr, op.deck_filter_cost_expr, op.target_count_expr,
+        )))
+        for op in _iter_nested_operations(operations)
     )
 
 
@@ -4716,6 +4755,20 @@ def _parse_operation(
         )
     graveyard_follower_only = bool(raw_follower_only) if raw_follower_only is not None else False
     card_type_filter = raw.get("card_type_filter")
+    if "deck_filter" in raw:
+        nested = raw["deck_filter"]
+        if (
+            kind is not EffectKind.DRAW_FILTERED
+            or "card_type_filter" in raw
+            or not isinstance(nested, dict)
+            or set(nested) != {"card_type"}
+            or not isinstance(nested["card_type"], str)
+        ):
+            raise ValueError(
+                f"{source_file}/deck_filter card {card_id}: expected only "
+                "card_type on draw_filtered without card_type_filter"
+            )
+        card_type_filter = nested["card_type"]
     if card_type_filter is not None:
         if not isinstance(card_type_filter, str):
             raise ValueError(f"{source_file}/card_type_filter card {card_id}: must be a string")
@@ -4776,7 +4829,18 @@ def _parse_operation(
             "banish_deck_filtered requires a non-empty cost list"
         )
     deck_card_id = raw.get("card_id_filter")
-    if deck_card_id is not None:
+    if "deck_card_id_filter" in raw:
+        if kind is not EffectKind.DRAW_FILTERED or "card_id_filter" in raw:
+            raise ValueError(
+                f"{source_file}/deck_card_id_filter card {card_id}: "
+                "requires draw_filtered without card_id_filter"
+            )
+        deck_card_id = _parse_non_negative_int(
+            raw["deck_card_id_filter"],
+            f"{source_file}/deck_card_id_filter",
+            card_id,
+        )
+    elif deck_card_id is not None:
         deck_card_id = _parse_non_negative_int(
             deck_card_id,
             f"{source_file}/card_id_filter",

@@ -214,10 +214,11 @@ class Rotation10(unittest.TestCase):
             self.a.health = 10
             _fuse_all(self.g, card, [material])
             self.assertEqual(self.a.board[0].evidence_count, 1)
-            self.assertEqual(self.a.health, 12 if cid == 11073310 else 10)
+            self.assertEqual(self.a.health, 10)  # Fusion only generates Evidence.
             target = _put_unit(self.g, 1, _card(99001, life=10))
             self.g.apply(PlayCard(0,0))
             self.assertEqual(target.health, 2 if cid == 11072310 else 10)
+            self.assertEqual(self.a.health, 12 if cid == 11073310 else 10)
 
     def test_11072310_base(self):
         target = _put_unit(self.g, 1, _card(99001, life=10))

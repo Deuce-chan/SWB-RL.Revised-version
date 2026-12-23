@@ -3,13 +3,20 @@ use super::*;
 use crate::rulebook::compiler::{Condition, Op};
 use std::collections::VecDeque;
 
+mod board;
+mod deck;
+mod dispatch;
+mod hand;
+mod leader;
+mod summoning;
+
 #[derive(Clone, Debug)]
 pub(super) enum Job {
     ResolvePlay(usize, i64, u64, String, u32),
     OnceEmblem(usize, i64, u64, u64, String),
     SuperHand(usize, i64, u64, bool, i64),
     DrawCrest(usize, i64, u64, String),
-    CopyBanished(usize, i64),
+    CopyBanished(usize, u64),
     ConsumeCrest(usize, u64),
     EndInvocation(usize),
     ActCrest(usize),
@@ -27,17 +34,47 @@ pub(super) enum Job {
     },
     LastWords,
     EndLastWords,
+    EndHandExchange,
     Grave(usize, i64, u64),
 }
+#[cfg(feature = "four-l")]
+type GrantRecord = (i64, u64, usize, bool, i64);
+
 #[derive(Default, Clone)]
 pub(super) struct Queue {
+    // Only the same physical card drawn within this ability retains its gauge.
+    pending_burst: std::collections::BTreeMap<u64, u32>,
+    // Keep the departing instance until all copies and triggered jobs resolve.
+    banished_units: std::collections::BTreeMap<u64, Unit>,
+    #[cfg(feature = "four-l")]
+    pub(super) observations_l:ListenerLog,
+    #[cfg(feature = "four-l")]
+    pub(super) wheel_history:std::collections::BTreeMap<u64,Vec<usize>>,
+    #[cfg(feature = "four-l")]
+    pub(super) stat_history:std::collections::BTreeMap<u64,Vec<super::ModifierL>>,
+    #[cfg(feature = "four-l")]
+    pub(super) events_l:Option<Vec<ObservedL>>,
+    #[cfg(feature = "four-l")]
+    pub(super) source_l:u64,
+    pub(super) grave_page:Option<usize>,
+    #[cfg(feature="four-l")]
+    pub(super) destroyed_origins_l:[Vec<u8>;2],
+    #[cfg(feature="four-l")]
+    pub(super) causes_l:std::collections::BTreeMap<u64,&'static str>,
+    #[cfg(feature="four-l")]
+    pub(super) grants_l: [Vec<GrantRecord>; 2],
+    #[cfg(feature="four-l")]
+    pub(super) grant_ids_l: std::collections::BTreeMap<u64,i64>,
+
+    #[cfg(feature = "four-l")]
+    pub(super) hand_origins: std::collections::BTreeMap<u64,(u8,u8)>,
     summon_turn: std::collections::BTreeMap<u64, u32>,
     amulet_cycles: std::collections::BTreeMap<u64, u8>,
     emblem_activations: std::collections::BTreeMap<u64, usize>,
     emblem_turn: std::collections::BTreeMap<(u64, String), u32>,
     spell_turn: std::collections::BTreeMap<u64, u32>,
     pub(super) combat: Option<(u64, u64)>,
-    jobs: VecDeque<Job>,
+    pub(super) jobs: VecDeque<Job>,
     pub activation: Option<u64>,
     pub options: Vec<u64>,
     pub selected: Vec<u64>,
@@ -100,7 +137,7 @@ impl Battle<'_> {
 *target=entity;
 }else{self.queue.jobs.push_back(Job::OnceEmblem(i,item.source,entity,item.entity_id,key));}
                 } else {
-                    self.queue(i, item.source, entity, &key);
+                    self.queue_bound(i,item.source,entity,&key,entity,item.entity_id);
                 }
             }
         }
@@ -110,7 +147,11 @@ impl Battle<'_> {
             let mut expired = vec![];
             for emblem in &mut self.emblems[i] {
                 if let Some(n) = &mut emblem.countdown {
+                    #[cfg(feature = "four-l")]
+                    { self.queue.observations_l.previous.insert(emblem.entity_id,*n); }
                     *n = n.saturating_sub(1);
+                    #[cfg(feature="four-l")]
+                    self.queue.log_l(if *n==0{93}else{92},i,emblem.source,emblem.entity_id,*n as i64,self.state.turn);
                     if *n == 0 {
                         expired.push(emblem.clone());
                     }
@@ -125,7 +166,7 @@ impl Battle<'_> {
                 );
             }
             self.resolve(None)?;
-            self.check_lethal(i);
+            self.check_lethal();
             if self.winner().is_some() {
                 return Ok(());
             }
@@ -138,7 +179,7 @@ impl Battle<'_> {
                     &format!("emblem:{}:expire", item.emblem_id),
                 );
                 self.resolve(None)?;
-                self.check_lethal(i);
+                self.check_lethal();
                 if self.winner().is_some() {
                     return Ok(());
                 }
@@ -164,7 +205,7 @@ impl Battle<'_> {
             self.queue(i, item.source, item.entity_id, &key);
         }
         self.resolve(None)?;
-        self.check_lethal(i);
+        self.check_lethal();
         Ok(())
     }
     pub(super) fn treasure_event(&mut self, i: usize, kind: Event) {
@@ -257,6 +298,8 @@ impl Battle<'_> {
             self.evidence_acted_turn[i] = Some(self.state.turn);
             for &(id, entity) in &self.state.players[i].hand {
                 if self.programs[&id].evidence_swap {
+                    #[cfg(feature = "four-l")]
+                    { self.queue.hand_l(i,id,entity,"amulet_activated",self.state.turn); }
                     let c = self.repo.get(id).unwrap();
                     let (a, h) = self.hand_stats(c, entity);
                     self.hand_buffs.insert(
@@ -271,6 +314,8 @@ impl Battle<'_> {
         }
         for &(card, entity) in &self.state.players[i].hand {
             if self.programs[&card].act_discount {
+                #[cfg(feature = "four-l")]
+                { self.queue.hand_l(i,card,entity,"amulet_activated",self.state.turn); }
                 *self.discounts.entry(entity).or_default() += 1;
             }
         }
@@ -282,6 +327,9 @@ impl Battle<'_> {
             return;
         };
         f.1 += 1;
+        #[cfg(feature="four-l")]
+        {self.queue.log_l(66,i,definitions_l().faiths.get(name).copied().unwrap_or_default(),f.0,1,self.state.turn);
+        self.queue.tag_l("trigger",if name=="ancient_heavenspear"{"follower_evolved"}else{"card_enhanced"});}
         for _ in 0..f.2 {
             let raw = if name == "ancient_heavenspear" {
                 serde_json::json!({"kind":"damage_leader","target":"enemy_leader","amount":1})
@@ -342,6 +390,8 @@ impl Battle<'_> {
         else {
             return;
         };
+        #[cfg(feature = "four-l")]
+        { if matches!(listener,S::OpponentKeyword(_)) && !own || matches!(listener,S::Set(_)|S::Discount(_)) && own || matches!(listener,S::FreeOnThree)&&own&&self.active()==owner&&cost==3 {self.queue.hand_l(owner,id,hand,"follower_super_evolved",self.state.turn);} }
         match listener {
             S::OpponentKeyword(key) if !own => {
                 let keys = self.hand_keywords.entry(hand).or_default();
@@ -371,10 +421,30 @@ impl Battle<'_> {
             }
         }
     }
+    fn exchanges_hand(op: &Op) -> bool {
+        matches!(op.kind.as_str(), "return_to_deck" | "redraw_hand")
+            || op.branches.iter().flatten().flatten().any(Self::exchanges_hand)
+            || op.modes.iter().any(|(_, ops)| ops.iter().any(Self::exchanges_hand))
+    }
+    pub(super) fn stats_increased(&mut self, owner: usize, card: i64, entity: u64) {
+        if self.programs[&card].triggers.contains_key("buffed") {
+            self.queue(owner, card, entity, "buffed");
+        }
+        if self.programs[&card].triggers.contains_key("first_buff")
+            && owner == self.active()
+            && self
+                .queue
+                .emblem_turn
+                .insert((entity, "first_buff".into()), self.state.turn)
+                != Some(self.state.turn)
+        {
+            self.queue(owner, card, entity, "first_buff");
+        }
+    }
     pub(super) fn queue(&mut self, i: usize, id: i64, entity: u64, trigger: &str) {
         self.queue_event(i, id, entity, trigger, entity);
     }
-    fn queue_event(&mut self, i: usize, id: i64, entity: u64, trigger: &str, event_source: u64) {
+    fn queue_event(&mut self, i: usize, id: i64, entity: u64, trigger: &str, event_source: u64) {self.queue_bound(i,id,entity,trigger,event_source,entity); } pub(super) fn queue_bound(&mut self,i:usize,id:i64,entity:u64,trigger:&str,event_source:u64,_listener:u64){
         if let Some(ops) = self.programs[&id].triggers.get(trigger) {
             if self.boards[i]
                 .iter()
@@ -382,6 +452,13 @@ impl Battle<'_> {
             {
                 return;
             }
+            #[cfg(feature = "four-l")]
+            { if ops.iter().any(|x|matches!(x.kind.as_str(),"protect_leader"|"add_leader_damage_modifier")){
+                self.queue.grant_ids_l.insert(entity,id);
+                self.queue.grant_ids_l.insert(event_source,id);
+              }
+              self.queue.observations_l.activate(id,_listener,trigger,self.state.turn);
+              self.queue.flush_listener_l(if trigger.ends_with(":storm_face"){1-i}else{i},id,_listener,self.state.turn); }
             if self.queue.trace.is_some() || ops.iter().any(|op| op.target_key.is_some()) {
                 self.queue.jobs.push_back(Job::Trigger(id, trigger.into()));
             }
@@ -396,6 +473,10 @@ impl Battle<'_> {
                     },
                     op: Box::new(op),
                 }));
+            // Repeated draws belong to one trigger; expire before the next trigger runs.
+            if ops.iter().any(Self::exchanges_hand) {
+                self.queue.jobs.push_back(Job::EndHandExchange);
+            }
         }
     }
     fn condition(&self, i: usize, source: u64, c: &Condition) -> bool {
@@ -582,6 +663,15 @@ impl Battle<'_> {
                 || self.granted_words.contains_key(&u.entity_id))
     }
     pub(super) fn candidates(&self, i: usize, source: u64, op: &Op) -> Vec<u64> {
+        if matches!(op.target.as_str(),"own_graveyard_card"|"random_own_graveyard_card"|"all_own_graveyard_cards"){
+            return self.state.players[i].graveyard.iter().filter_map(|&(id,e)|{
+                let card=self.repo.get(id)?;
+                (op.card_id.is_none_or(|n|id==n)
+                    && op.target_cost_min.is_none_or(|n|card.cost>=n)
+                    && op.target_cost_max.is_none_or(|n|card.cost<=n)
+                    && op.target_card_type_filter.as_ref().is_none_or(|t|&card.card_type==t)).then_some(e)
+            }).collect();
+        }
         if op.target == "attack_target" {
             let Some((a, b)) = self.queue.combat else {
                 return vec![];
@@ -624,6 +714,8 @@ impl Battle<'_> {
                 .iter()
                 .filter_map(|&(card, entity)| {
                     (entity != source
+                        && (op.kind != "spellboost_hand"
+                            || self.programs.get(&card).is_some_and(|p| p.tracks_spellboost))
                         && op
                             .hand_filter
                             .as_ref()
@@ -816,10 +908,16 @@ impl Battle<'_> {
         self.state.next_entity_id += 1;
         let p = &mut self.state.players[i];
         if p.hand.len() < 9 {
+            #[cfg(feature = "four-l")]
+            self.queue.hand_origins.insert(item.1, (if self.repo.get(id).unwrap().card_set_id==90000 {3} else {2},0));
+            #[cfg(feature="four-l")]
+            self.queue.log_l(19,i,id,item.1,1,self.state.turn);
             p.hand.push(item)
         } else {
             p.shadows += 1;
-            p.graveyard.push(item)
+            #[cfg(feature="four-l")]
+{self.queue.causes_l.insert(item.1,"overdraw");}
+p.graveyard.push(item)
         }
     }
     fn take_deck_change(&mut self, i: usize, index: usize) -> (i64, i64) {
@@ -828,21 +926,95 @@ impl Battle<'_> {
         }
         self.deck_changes[i].remove(index)
     }
+    // Deck modifiers belong to positions, even for two copies of the same card.
+    fn inherit_deck(&mut self, entity: u64, (discount,buff): (i64,i64)) {
+        if discount != 0 { *self.discounts.entry(entity).or_default() += discount; }
+        if buff != 0 {
+            let v = self.hand_buffs.entry(entity).or_default();
+            v.0 += buff;
+            v.1 += buff;
+        }
+    }
+    fn inherit_entity(&mut self, old:u64, fresh:u64) {
+        macro_rules! duplicate {
+            ($map:expr) => {
+                if let Some(value) = $map.get(&old).cloned() {
+                    $map.insert(fresh,value);
+                }
+            }
+        }
+        duplicate!(self.granted_words);
+        duplicate!(self.temporary_attack);
+        duplicate!(self.fused);
+        duplicate!(self.fusion_used);
+        duplicate!(self.burst_bonus);
+        duplicate!(self.hand_buffs);
+        duplicate!(self.hand_keywords);
+        duplicate!(self.spellboosts);
+        duplicate!(self.turn_discounts);
+        duplicate!(self.discounts);
+        duplicate!(self.queue.costs);
+        duplicate!(self.queue.source_boosts);
+        for costs in &mut self.opponent_surcharges { duplicate!(costs); }
+        if self.no_last_words.contains(&old) { self.no_last_words.insert(fresh); }
+        if self.granted_immunity.contains(&old) { self.granted_immunity.insert(fresh); }
+        #[cfg(feature="four-l")]
+        {
+            duplicate!(self.queue.stat_history);
+            duplicate!(self.queue.wheel_history);
+        }
+    }
+    fn take_returned(&mut self, i: usize, index: usize) -> Option<u64> {
+        if self.returned[i].is_empty() { None } else { self.returned[i].remove(index) }
+    }
+    fn transfer_returned(&mut self, old: u64, fresh: u64) {
+        self.inherit_entity(old, fresh);
+        self.hand_keywords.remove(&old);
+        self.hand_buffs.remove(&old);
+        self.discounts.remove(&old);
+        self.turn_discounts.remove(&old);
+        self.spellboosts.remove(&old);
+        self.granted_words.remove(&old);
+        self.granted_immunity.remove(&old);
+        self.no_last_words.remove(&old);
+        self.fused.remove(&old);
+        self.fusion_used.remove(&old);
+        self.burst_bonus.remove(&old);
+        for costs in &mut self.opponent_surcharges { costs.remove(&old); }
+    }
+    fn apply_returned_unit(&mut self, i: usize, old: u64, fresh: u64) {
+        self.transfer_returned(old, fresh);
+        let unit = self.boards[i].iter_mut().find(|u| u.entity_id == fresh).unwrap();
+        if let Some((a,h)) = self.hand_buffs.remove(&fresh) {
+            unit.modify_attack(a);
+            unit.health += h;
+        }
+        if let Some(keys) = self.hand_keywords.remove(&fresh) {
+            for key in keys { unit.grant(&key, unit.storm); }
+        }
+    }
     fn draw_modified(&mut self, i: usize, id: i64, index: usize) {
         let (discount, buff) = self.take_deck_change(i, index);
+        if let Some(old) = self.take_returned(i, index) {
+            // A returned card drawn into a full hand goes straight to the graveyard.
+            if self.state.players[i].hand.len() >= 9 {
+                self.spellboosts.remove(&old);
+            }
+            self.transfer_returned(old, self.state.next_entity_id);
+            if let Some(gauge) = self.queue.pending_burst.remove(&old) {
+                self.burst_bonus.insert(self.state.next_entity_id, gauge);
+            }
+        }
         let entity = self.state.next_entity_id;
         if self.state.players[i].hand.len() < 9 {
-            if discount != 0 {
-                self.discounts.insert(entity, discount);
-            }
-            if buff != 0 {
-                self.hand_buffs.insert(entity, (buff, buff));
-            }
+            self.inherit_deck(entity, (discount,buff));
         }
         self.drawn_card(i, id);
     }
     fn summon_modified(&mut self, i: usize, id: i64, buff: i64) -> Option<u64> {
         let entity = self.summon(i, id)?;
+        #[cfg(feature = "four-l")]
+        { self.queue.hand_origins.insert(entity,(1,0)); }
         if buff != 0 {
             let unit = self.boards[i].last_mut().unwrap();
             unit.modify_attack(buff);
@@ -853,6 +1025,16 @@ impl Battle<'_> {
     fn drawn_card(&mut self, i: usize, id: i64) {
         let entity = self.state.next_entity_id;
         self.enter_hand(i, id);
+        #[cfg(feature = "four-l")]
+        {
+            if let Some(ev)=self.queue.events_l.as_mut().and_then(|v|v.last_mut()).filter(|x|x.kind==19&&x.entity==entity) {
+                ev.kind=3;
+            }else{
+                self.queue.log_l(3,i,id,entity,1,self.state.turn);
+            }
+        }
+        #[cfg(feature = "four-l")]
+        self.queue.hand_origins.remove(&entity);
         if self.state.players[i].hand.last() != Some(&(id, entity)) {
             return;
         }
@@ -920,6 +1102,7 @@ impl Battle<'_> {
         let entity = self
             .summon_modified(i, id, buff)
             .expect("invocation board space");
+        if let Some(old) = self.take_returned(i, idx) { self.apply_returned_unit(i, old, entity); }
         self.queue(i, id, entity, "invoke");
     }
     fn fresh_unit(&self, id: i64, entity: u64) -> Unit {
@@ -979,6 +1162,8 @@ impl Battle<'_> {
         }
         let entity = self.state.next_entity_id;
         self.state.next_entity_id += 1;
+        #[cfg(feature="four-l")]
+        self.queue.hand_origins.entry(entity).or_insert((if self.repo.get(id).unwrap().card_set_id==90000 {3}else{2},0));
         self.summon_entity(i, id, entity)
     }
     fn summon_entity(&mut self, i: usize, id: i64, entity: u64) -> Option<u64> {
@@ -991,6 +1176,8 @@ impl Battle<'_> {
             self.artifacts[i].insert(card.name.clone());
         }
         self.boards[i].push(self.fresh_unit(id, entity));
+        #[cfg(feature = "four-l")]
+        { self.queue.hand_origins.entry(entity).or_insert((1,0)); self.queue.log_l(if card.card_type=="随从"{5}else{6},i,id,entity,0,self.state.turn); }
         if card.card_type == "护符" && card.ability_keywords.contains("土之印") {
             while let Some(idx) = self.boards[i]
                 .iter()
@@ -999,7 +1186,13 @@ impl Battle<'_> {
                 let old = self.boards[i].remove(idx);
                 self.boards[i].last_mut().unwrap().earth_sigil_count += old.earth_sigil_count;
                 self.banished[i].push((old.card_id, old.entity_id));
-                self.board_banished(i, old.card_id, old.amulet);
+                self.board_banished(i, &old);
+                #[cfg(feature="four-l")]
+                {
+                    self.queue.tag_l("cause","earth_sigil_merge");
+                    self.queue.log_l(25,i,old.card_id,old.entity_id,0,self.state.turn);
+                    self.queue.tag_l("cause","earth_sigil_merge");
+                }
             }
         }
         if card.tribe_id == 21 && card.card_type == "护符" {
@@ -1010,7 +1203,7 @@ impl Battle<'_> {
                 let old = self.boards[i].remove(index);
                 self.boards[i].last_mut().unwrap().evidence_count += old.evidence_count;
                 self.banished[i].push((old.card_id, old.entity_id));
-                self.board_banished(i, old.card_id, old.amulet);
+                self.board_banished(i, &old);
                 self.queue(i, old.card_id, old.entity_id, "banished_from_board");
             }
         }
@@ -1019,6 +1212,7 @@ impl Battle<'_> {
             if card.cost >= 5 {
                 for &(other, key) in &self.state.players[i].hand {
                     if self.programs[&other].summon_discount {
+#[cfg(feature="four-l")] {self.queue.hand_l(i,other,key,"follower_summoned",self.state.turn);}
                         *self.turn_discounts.entry(key).or_default() += 1;
                     }
                 }
@@ -1105,8 +1299,10 @@ impl Battle<'_> {
             + self.burst_bonus.remove(&entity).unwrap_or_default();
         self.queue.costs.insert(entity, i64::from(cost));
         let p = &mut self.state.players[i];
-        let boosts = self.spellboosts.remove(&entity).unwrap_or_default();
-        self.queue.source_boosts.insert(entity, boosts);
+        let boosts = self.spellboosts.remove(&entity);
+        if let Some(count) = boosts {
+            self.queue.source_boosts.insert(entity, count);
+        }
         self.discounts.remove(&entity);
         if p.extra_pp_pending && cost == p.mana {
             p.extra_pp_pending = false;
@@ -1118,6 +1314,7 @@ impl Battle<'_> {
         if !spell {
             for &(id, key) in &p.hand {
                 if self.programs[&id].play_discount {
+#[cfg(feature="four-l")] {self.queue.hand_l(i,id,key,"card_played",self.state.turn);}
                     *self.turn_discounts.entry(key).or_default() += 1;
                 }
             }
@@ -1132,6 +1329,8 @@ impl Battle<'_> {
                 aura: c.ability_keywords.contains("灵气"),
                 ..Default::default()
             });
+            #[cfg(feature="four-l")]
+            self.queue.log_l(6,i,c.card_id,entity,0,self.state.turn);
             self.queue(i, c.card_id, entity, mode.as_deref().unwrap());
         } else if spell {
             self.queue_play(
@@ -1155,8 +1354,12 @@ impl Battle<'_> {
         } else {
             let eid = self.summon(i, c.card_id).expect("validated board slot");
             played_entity = eid;
+            #[cfg(feature = "four-l")]
+            { let origin=self.queue.hand_origins.get(&entity).copied().unwrap_or((1,0)); self.queue.hand_origins.insert(eid,origin); if let Some(&v)=self.hand_buffs.get(&entity){self.queue.grant_l(eid,2,v,None,i);} }
             self.queue.costs.insert(eid, i64::from(cost));
-            self.queue.source_boosts.insert(eid, boosts);
+            if let Some(count) = boosts {
+                self.queue.source_boosts.insert(eid, count);
+            }
             if let Some(materials) = self.fused.remove(&entity) {
                 self.fused.insert(eid, materials);
             }
@@ -1212,9 +1415,13 @@ impl Battle<'_> {
                 self.emblem_event(i, c.card_id, entity, "card_enhanced");
             }
         }
+        // A hand target must be selected before countdown draws can change the hand.
+        let selects_hand = self.programs[&c.card_id].triggers.get("fanfare")
+            .is_some_and(|ops| ops.iter().any(|op| op.target == "own_hand" && op.is_selected()));
         for (_, source) in matching {
             let job = Job::MatchCountdown(i, source, played_entity, c.cost);
             if c.card_type == "随从"
+                && !selects_hand
                 && let Some(pos) = self.queue.jobs.iter().position(|job| {
                     matches!(job,Job::ResolvePlay(_,_,eid,_,_) if *eid==played_entity)
                         || matches!(job,Job::Effect{owner,..} if *owner!=i)
@@ -1234,6 +1441,7 @@ impl Battle<'_> {
         if spell {
             for &(id, key) in &self.state.players[i].hand {
                 if self.programs[&id].play_discount {
+#[cfg(feature="four-l")] {self.queue.hand_l(i,id,key,"card_played",self.state.turn);}
                     self.queue.jobs.push_back(Job::PlayDiscount(i, key));
                 }
             }
@@ -1284,13 +1492,17 @@ impl Battle<'_> {
         actual
     }
     fn deal_to_leader(&mut self, side: usize, amount: i64) {
-        Self::leader_hit(
+        #[cfg(feature = "four-l")]
+        { self.queue.log_l(13,side,0,0,amount,self.state.turn); }
+        let _applied_l=Self::leader_hit(
             &mut self.state.players[side].health,
             &mut self.leader_barriers[side],
             self.leader_protected[side],
             self.leader_vulnerability[side],
             amount,
         );
+        #[cfg(feature = "four-l")]
+        { self.queue.log_l(14,side,0,0,_applied_l as i64,self.state.turn); }
     }
     fn life_reduced(&mut self, owner: usize) {
         let side = 1 - owner;
@@ -1332,17 +1544,24 @@ impl Battle<'_> {
     fn follower_left(&mut self, i: usize) {
         for &(id, entity) in &self.state.players[i].hand {
             if self.programs[&id].leave_discount {
+#[cfg(feature="four-l")] {self.queue.hand_l(i,id,entity,"entity_left_play",self.state.turn);}
                 *self.discounts.entry(entity).or_default() += 1;
             }
         }
     }
-    fn board_banished(&mut self, i: usize, card: i64, amulet: bool) {
+    fn board_banished(&mut self, i: usize, unit: &Unit) {
+        let amulet = unit.amulet;
+        if !amulet { self.queue.banished_units.insert(unit.entity_id,unit.clone()); }
+        #[cfg(feature = "four-l")]
+        let card = unit.card_id;
+        #[cfg(feature = "four-l")]
+        { self.queue.log_l(18,i,card,0,0,self.state.turn); }
         if self.active() != i {
             if !amulet {
                 self.before_last_words(|g| {
                     for u in &g.boards[1 - i] {
                         if !u.silenced && g.programs[&u.card_id].copy_banished {
-                            g.queue.jobs.push_back(Job::CopyBanished(1 - i, card));
+                            g.queue.jobs.push_back(Job::CopyBanished(1 - i, unit.entity_id));
                         }
                     }
                 });
@@ -1382,7 +1601,7 @@ impl Battle<'_> {
                         self.queue.dead_amulets.insert(u.entity_id);
                     }
                     if !u.silenced && self.programs[&u.card_id].banish_on_leave {
-                        leaving.push((owner, u.card_id, u.amulet));
+                        leaving.push((owner, u.clone()));
                         self.banished[owner].push((u.card_id, u.entity_id));
                     } else {
                         if !u.amulet && u.ward {
@@ -1428,13 +1647,15 @@ impl Battle<'_> {
         if let Some(mut later) = later {
             self.queue.jobs.append(&mut later);
         }
-        for (owner, card, amulet) in leaving {
-            if !amulet {
+        for (owner, unit) in leaving {
+            if !unit.amulet {
                 self.follower_left(owner);
             }
-            self.board_banished(owner, card, amulet);
+            self.board_banished(owner, &unit);
         }
         for &(owner, id, entity) in &dead {
+            #[cfg(feature = "four-l")]
+            { self.queue.log_l(if self.queue.dead_amulets.contains(&entity){16}else{15},owner,id,entity,0,self.state.turn); }
             if !self.queue.dead_amulets.contains(&entity) {
                 self.follower_left(owner);
             }
@@ -1449,10 +1670,19 @@ impl Battle<'_> {
                     self.fallen_shikigami[owner].0 += def.attack.unwrap_or(0);
                     self.fallen_shikigami[owner].1 += def.life.unwrap_or(0);
                 }
+                #[cfg(feature="four-l")]
+                {
+                    let (origin,parent)=self.queue.hand_origins.get(&entity).copied().unwrap_or((1,0));
+                    self.queue.destroyed_origins_l[owner].push(if parent!=0{parent}else{origin});
+                }
                 self.destroyed_followers[owner].push(id);
             }
             self.state.players[owner].shadows += 1;
-            self.state.players[owner].graveyard.push((id, entity))
+            #[cfg(feature = "four-l")]
+            { self.queue.log_l(37,owner,id,entity,1,self.state.turn); }
+            #[cfg(feature="four-l")]
+{self.queue.causes_l.insert(entity,"destroy");}
+self.state.players[owner].graveyard.push((id, entity))
         }
         let death_start = self.queue.jobs.len();
         if !dead.is_empty() {
@@ -1635,9 +1865,16 @@ impl Battle<'_> {
         else {
             return;
         };
+        #[cfg(feature="four-l")]
+        self.queue.log_l(52,i,replacement,entity,0,self.state.turn);
         self.granted_words.remove(&entity);
         self.granted_immunity.remove(&entity);
         self.burst_bonus.remove(&entity);
+        #[cfg(feature = "four-l")]
+        {
+            let previous=self.queue.hand_origins.get(&entity).map_or(1,|v|v.0);
+            self.queue.hand_origins.insert(entity,(6,previous));
+        }
         h.0 = replacement;
         if !preserve {
             self.fused.remove(&entity);
@@ -1657,11 +1894,24 @@ impl Battle<'_> {
         let Some(&(card, _)) = self.state.players[i].hand.iter().find(|h| h.1 == entity) else {
             return;
         };
+        self.apply_hand_boost(i, card, entity, amount);
+    }
+    fn apply_hand_boost(&mut self, i: usize, card: i64, entity: u64, amount: i64) {
         let Some(program) = self.programs.get(&card) else {
             return;
         };
+        if !program.tracks_spellboost || amount <= 0 {
+            return;
+        }
         let count = self.spellboosts.entry(entity).or_default();
         *count += amount;
+        #[cfg(feature = "four-l")]
+        {
+            self.queue.log_l(36, i, card, entity, amount, self.state.turn);
+            if program.boost_buff || program.boost_transform.is_some_and(|(n, _)| *count >= n) {
+                self.queue.hand_l(i, card, entity, "spellboosted", self.state.turn);
+            }
+        }
         if program.boost_buff {
             let buff = self.hand_buffs.entry(entity).or_default();
             buff.0 += amount;
@@ -1673,1325 +1923,31 @@ impl Battle<'_> {
             self.transform_hand(i, entity, id, false);
         }
     }
-    fn perform(&mut self, i: usize, op: &Op, targets: &[u64]) {
-        let amount = if let Some(costs) = &op.banish_costs {
-            let deck = &mut self.state.players[i].deck;
-            let before = deck.len();
-            let mut pos = 0;
-            deck.retain(|id| {
-                if costs.contains(&self.repo.get(*id).unwrap().cost) {
-                    self.banished[i].push((*id, 0));
-                    if !self.deck_changes[i].is_empty() {
-                        self.deck_changes[i].remove(pos);
-                    }
-                    false
-                } else {
-                    pos += 1;
-                    true
-                }
-            });
-            (before - deck.len()) as i64
-        } else {
-            self.amount(i, op)
-        };
-        if op.target == "all_enemy_units_and_leader" {
-            self.deal_to_leader(1 - i, amount);
-        }
-        if op.kind == "damage_unit" && (targets == [u64::MAX] || targets == [u64::MAX - 1]) {
-            self.deal_to_leader(if targets[0] == u64::MAX { 1 - i } else { i }, amount);
-            return;
-        }
-        match op.kind.as_str() {
-            "random_distribute" => {
-                let mut counts = [0i64; 3];
-                for _ in 0..self.faiths[i].get("eld_crystals").map_or(0, |f| f.1) {
-                    counts[self.state.rng.randbelow(3)] += 1;
-                }
-                for u in &mut self.boards[i] {
-                    if targets.contains(&u.entity_id) {
-                        u.modify_attack(counts[0]);
-                        u.health += counts[0];
-                    }
-                }
-                let p = &mut self.state.players[i];
-                let old = p.health;
-                p.health = (old + counts[1] as i32).min(p.max_health);
-                if p.health > old {
-                    self.heal_listeners(i);
-                }
-                if counts[2] > 0 {
-                    self.deal_to_leader(1 - i, counts[2]);
-                }
-            }
-            "grant_faith_mode_selection_bonus" | "grant_faith_ability" => {
-                if let Some(f) = self.faiths[i].get_mut(op.faith_id.as_ref().unwrap()) {
-                    f.2 += 1;
-                }
-            }
-            "transform_free_spell" => {
-                for &entity in targets {
-                    let id = op.card_id.unwrap();
-                    self.transform_hand(i, entity, id, false);
-                    self.turn_discounts
-                        .insert(entity, self.repo.get(id).unwrap().cost);
-                }
-            }
-            "buff_deck_followers" | "discount_deck_followers" | "halve_deck_cost" => {
-                let deck = &self.state.players[i].deck;
-                self.deck_changes[i].resize(deck.len(), (0, 0));
-                for (&id, (discount, buff)) in deck.iter().zip(self.deck_changes[i].iter_mut()) {
-                    let def = self.repo.get(id).unwrap();
-                    // Raio cannot bank a discount below zero for later cost increases.
-                    let current = (def.cost - *discount).max(0);
-                    match op.kind.as_str() {
-                        "halve_deck_cost" => *discount += current.div_euclid(2),
-                        "discount_deck_followers" if def.card_type == "随从" => {
-                            *discount += current.min(3)
-                        }
-                        "buff_deck_followers" if def.card_type == "随从" => *buff += 1,
-                        _ => {}
-                    }
-                }
-            }
-            "replace_deck" => {
-                self.deck_changes[i].clear();
-                let deck = &mut self.state.players[i].deck;
-                deck.clone_from(&op.replacement);
-                self.state.rng.shuffle(deck);
-            }
-            "add_leader_damage_modifier" => self.leader_vulnerability[1 - i] += amount,
-            "protect_leader" => self.leader_protected[i] = true,
-            "set_leader_max_health" => {
-                let p = &mut self.state.players[if op.target == "own_leader" { i } else { 1 - i }];
-                p.max_health = if op.halve_health {
-                    (p.max_health + 1) / 2
-                } else {
-                    amount as i32
-                };
-                p.health = p.health.min(p.max_health);
-            }
-            "destroy_same_name" => {
-                if let Some(unit) = self.boards[1 - i]
-                    .iter()
-                    .find(|u| targets.contains(&u.entity_id))
-                {
-                    let name = &self.repo.get(unit.card_id).unwrap().name;
-                    for u in &mut self.boards[1 - i] {
-                        if !u.amulet
-                            && (u.silenced || !self.programs[&u.card_id].destroy_immune)
-                            && !self.granted_immunity.contains(&u.entity_id)
-                            && self.repo.get(u.card_id).unwrap().name == *name
-                        {
-                            u.health = 0;
-                        }
-                    }
-                }
-            }
-            "add_card_to_deck" => {
-                let deck = &mut self.state.players[i].deck;
-                let index = self.state.rng.randbelow(deck.len() + 1);
-                deck.insert(index, op.card_id.unwrap());
-                if !self.deck_changes[i].is_empty() {
-                    self.deck_changes[i].insert(index, (0, 0));
-                }
-            }
-            "distribute_damage" => {
-                let mut remaining = amount;
-                let mut board = self.boards[1 - i]
-                    .iter_mut()
-                    .filter(|u| !u.amulet)
-                    .collect::<Vec<_>>();
-                let n = board.len();
-                for (index, u) in board.iter_mut().enumerate() {
-                    if remaining <= 0 {
-                        break;
-                    }
-                    let damage = if !op.include_leader && index + 1 == n {
-                        remaining
-                    } else {
-                        remaining.min(u.health.max(0))
-                    };
-                    remaining -= damage;
-                    if damage > 0 {
-                        u.damage(damage);
-                    }
-                }
-                if op.include_leader && remaining > 0 {
-                    self.deal_to_leader(1 - i, remaining);
-                }
-            }
-            "add_union_burst_gauge" => self.advance_burst(i),
-            "spellboost_hand" => {
-                for &entity in targets {
-                    self.boost_in_hand(i, entity, amount);
-                }
-            }
-            "copy_to_hand" => {
-                for &target in targets {
-                    if op.target == "own_unit" {
-                        if let Some(card) = self.boards[i]
-                            .iter()
-                            .find(|u| u.entity_id == target)
-                            .map(|u| u.card_id)
-                        {
-                            let fresh = self.state.next_entity_id;
-                            if self.state.players[i].hand.len() < 9 {
-                                self.discounts.insert(fresh, amount);
-                            }
-                            self.enter_hand(i, card);
-                        }
-                        continue;
-                    }
-                    if let Some(&(card, _)) = self.state.players[1 - i]
-                        .hand
-                        .iter()
-                        .find(|h| h.1 == target)
-                    {
-                        let fresh = self.state.next_entity_id;
-                        if self.state.players[i].hand.len() < 9 {
-                            self.discounts.insert(
-                                fresh,
-                                if op.mode.as_deref() == Some("subtract") {
-                                    amount
-                                } else {
-                                    -amount
-                                },
-                            );
-                        }
-                        self.enter_hand(i, card);
-                    }
-                }
-            }
-            "change_cost" if op.target == "all_enemy_hand" => {
-                for &entity in targets {
-                    *self.opponent_surcharges[1 - i].entry(entity).or_default() += amount;
-                }
-            }
-            "change_cost" if op.duration.as_deref() == Some("until_end_of_turn") => {
-                for &entity in targets {
-                    *self.turn_discounts.entry(entity).or_default() +=
-                        if op.mode.as_deref() == Some("add") {
-                            -amount
-                        } else {
-                            amount
-                        };
-                }
-            }
-            "change_cost" => {
-                for &entity in targets {
-                    if let Some(&(card, _)) =
-                        self.state.players[i].hand.iter().find(|h| h.1 == entity)
-                    {
-                        if op.mode.as_deref() == Some("set") {
-                            self.discounts
-                                .insert(entity, self.repo.get(card).unwrap().cost - amount);
-                        } else if op.mode.as_deref() == Some("add") {
-                            *self.discounts.entry(entity).or_default() -= amount;
-                        } else {
-                            *self.discounts.entry(entity).or_default() += amount;
-                        }
-                    }
-                }
-            }
-            "buff_hand_card" => {
-                let i = if op.target == "all_enemy_hand" {
-                    1 - i
-                } else {
-                    i
-                };
-                for &entity in targets {
-                    if !self.state.players[i].hand.iter().any(|h| h.1 == entity) {
-                        continue;
-                    }
-                    let delta = self.hand_buffs.entry(entity).or_default();
-                    delta.0 += amount;
-                    delta.1 += op.secondary_amount;
-                }
-            }
-            "transform_deck_cards" => {
-                for (idx, id) in self.state.players[i].deck.iter_mut().enumerate() {
-                    if Some(*id) == op.card_id_filter {
-                        if let Some(delta) = self.deck_changes[i].get_mut(idx) {
-                            *delta = (0, 0);
-                        }
-                        *id = op.card_id.unwrap();
-                    }
-                }
-            }
-            "transform" | "transform_board_from_random_own_deck" => {
-                let candidates = if op.kind == "transform_board_from_random_own_deck" {
-                    self.state.players[i]
-                        .deck
-                        .iter()
-                        .copied()
-                        .filter(|id| self.repo.get(*id).unwrap().card_type == "随从")
-                        .collect::<Vec<_>>()
-                } else {
-                    vec![]
-                };
-                for &entity in targets {
-                    let Some(id) = op
-                        .card_id
-                        .or_else(|| self.state.rng.choice(&candidates).copied())
-                    else {
-                        continue;
-                    };
-                    if op.target.ends_with("hand") {
-                        self.transform_hand(i, entity, id, false);
-                        continue;
-                    }
-                    let mut fresh = self.fresh_unit(id, entity);
-                    if let Some(old) = self
-                        .boards
-                        .iter_mut()
-                        .flatten()
-                        .find(|u| u.entity_id == entity)
-                    {
-                        if !old.amulet && !fresh.amulet {
-                            fresh.summoned_this_turn = old.summoned_this_turn;
-                            fresh.attacks_made = old.attacks_made;
-                            fresh.used = old.attacks_made > 0;
-                            fresh.ready = (fresh.ready || (old.ready && !old.summoned_this_turn))
-                                && (!fresh.used
-                                    || (fresh.ready && !fresh.storm && fresh.summoned_this_turn));
-                            fresh.face = fresh.ready && (fresh.storm || !fresh.summoned_this_turn);
-                        }
-                        *old = fresh;
-                        self.temporary_attack.remove(&entity);
-                        self.no_last_words.remove(&entity);
-                    }
-                }
-            }
-            "copy_random_enemy_deck_to_hand" => {
-                let deck = &self.state.players[1 - i].deck;
-                let selected = self.state.rng.sample(deck, deck.len().min(amount as usize));
-                let mut bound = Vec::new();
-                for card in selected {
-                    let entity = self.state.next_entity_id;
-                    self.enter_hand(i, card);
-                    if self.state.players[i].hand.last() == Some(&(card, entity)) {
-                        bound.push((entity, card));
-                    }
-                }
-                if let Some(key) = &op.target_key {
-                    self.queue.bindings.insert(key.clone(), bound);
-                }
-            }
-            "transform_hand_from_random_enemy_deck" => {
-                for &entity in targets {
-                    let Some(&replacement) = self.state.rng.choice(&self.state.players[1 - i].deck)
-                    else {
-                        continue;
-                    };
-                    self.transform_hand(i, entity, replacement, false);
-                }
-            }
-            "redraw_hand" | "return_to_deck" | "discard" => {
-                let hand;
-                let targets = if op.kind == "redraw_hand" {
-                    hand = self.state.players[i]
-                        .hand
-                        .iter()
-                        .map(|h| h.1)
-                        .collect::<Vec<_>>();
-                    hand.as_slice()
-                } else {
-                    targets
-                };
-                for id in targets {
-                    let p = &mut self.state.players[i];
-                    if let Some(index) = p.hand.iter().position(|item| item.1 == *id) {
-                        let (card, entity) = p.hand.remove(index);
-                        let cost = self.cost(card, entity);
-                        let p = &mut self.state.players[i];
-                        self.discounts.remove(&entity);
-                        self.hand_buffs.remove(&entity);
-                        self.spellboosts.remove(&entity);
-                        self.hand_keywords.remove(&entity);
-                        self.no_last_words.remove(&entity);
-                        if op.kind == "discard" {
-                            p.shadows += 1;
-                            p.graveyard.push((card, entity));
-                            self.queue.costs.insert(entity, cost);
-                            self.queue(i, card, entity, "discarded");
-                            continue;
-                        }
-                        let dest = self.state.rng.randbelow(p.deck.len() + 1);
-                        p.deck.insert(dest, card);
-                        if !self.deck_changes[i].is_empty() {
-                            self.deck_changes[i].insert(dest, (0, 0));
-                        }
-                    }
-                }
-                if op.kind == "redraw_hand" {
-                    for _ in targets {
-                        self.draw_for(i);
-                        if self.winner().is_some() {
-                            break;
-                        }
-                    }
-                }
-            }
-            "copy_leftmost_hand_to_hand" => {
-                let originals = self.state.players[i]
-                    .hand
-                    .iter()
-                    .take(amount as usize)
-                    .copied()
-                    .collect::<Vec<_>>();
-                for (card, old) in originals {
-                    let fresh = self.state.next_entity_id;
-                    if self.state.players[i].hand.len() < 9 {
-                        if let Some(&bonus) = self.burst_bonus.get(&old) {
-                            self.burst_bonus.insert(fresh, bonus);
-                        }
-                        if let Some(materials) = self.fused.get(&old).cloned() {
-                            self.fused.insert(fresh, materials);
-                        }
-                        if let Some(&turn) = self.fusion_used.get(&old) {
-                            self.fusion_used.insert(fresh, turn);
-                        }
-                    }
-                    if self.state.players[i].hand.len() < 9
-                        && let Some(&buff) = self.hand_buffs.get(&old)
-                    {
-                        self.hand_buffs.insert(fresh, buff);
-                    }
-                    if self.state.players[i].hand.len() < 9
-                        && let Some(keys) = self.hand_keywords.get(&old).cloned()
-                    {
-                        self.hand_keywords.insert(fresh, keys);
-                    }
-                    if self.state.players[i].hand.len() < 9
-                        && let Some(&boost) = self.spellboosts.get(&old)
-                    {
-                        self.spellboosts.insert(fresh, boost);
-                    }
-                    if self.state.players[i].hand.len() < 9 {
-                        for costs in &mut self.opponent_surcharges {
-                            if let Some(&amount) = costs.get(&old) {
-                                costs.insert(fresh, amount);
-                            }
-                        }
-                    }
-                    if self.state.players[i].hand.len() < 9
-                        && let Some(&discount) = self.turn_discounts.get(&old)
-                    {
-                        self.turn_discounts.insert(fresh, discount);
-                    }
-                    if self.state.players[i].hand.len() < 9
-                        && let Some(&discount) = self.discounts.get(&old)
-                    {
-                        self.discounts.insert(fresh, discount);
-                    }
-                    self.enter_hand(i, card);
-                }
-            }
-            "summon_hand_copy" => {
-                let mut bound = vec![];
-                for &old in targets {
-                    let Some(&(card, _)) = self.state.players[i].hand.iter().find(|h| h.1 == old)
-                    else {
-                        continue;
-                    };
-                    let Some(entity) = self.summon(i, card) else {
-                        break;
-                    };
-                    let unit = self.boards[i].last_mut().unwrap();
-                    if let Some(&(a, h)) = self.hand_buffs.get(&old) {
-                        unit.modify_attack(a);
-                        unit.health += h;
-                    }
-                    if let Some(keys) = self.hand_keywords.get(&old) {
-                        for key in keys {
-                            unit.grant(key, unit.storm);
-                        }
-                    }
-                    if self.no_last_words.contains(&old) {
-                        self.no_last_words.insert(entity);
-                    }
-                    bound.push((entity, card));
-                }
-                if let Some(key) = &op.target_key {
-                    self.queue.bindings.insert(key.clone(), bound);
-                }
-            }
-            "summon_from_hand" => {
-                for &entity in targets {
-                    if self.boards[i].len() >= 5 {
-                        break;
-                    }
-                    if let Some(index) = self.state.players[i]
-                        .hand
-                        .iter()
-                        .position(|h| h.1 == entity)
-                    {
-                        let (id, _) = self.state.players[i].hand.remove(index);
-                        self.summon_entity(i, id, entity);
-                        let u = self.boards[i].last_mut().unwrap();
-                        if let Some((a, h)) = self.hand_buffs.remove(&entity) {
-                            u.modify_attack(a);
-                            u.health += h;
-                        }
-                        if let Some(keys) = self.hand_keywords.remove(&entity) {
-                            for key in keys {
-                                u.grant(&key, u.storm);
-                            }
-                        }
-                    }
-                }
-            }
-            "summon_from_deck" => {
-                let deck = &mut self.state.players[i].deck;
-                let mut choices = deck
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(idx, &id)| {
-                        let c = self.repo.get(id)?;
-                        (op.card_type_filter.as_ref() == Some(&c.card_type)
-                            && op.class_id_filter.is_none_or(|cl| cl == c.class_id)
-                            && op.cost_min_filter.is_none_or(|v| v <= c.cost)
-                            && op.cost_max_filter.is_none_or(|v| v >= c.cost))
-                        .then_some((idx, id))
-                    })
-                    .collect::<Vec<_>>();
-                let mut selected = vec![];
-                for _ in 0..(amount as usize).min(5 - self.boards[i].len()) {
-                    let Some(&(idx, id)) = self.state.rng.choice(&choices) else {
-                        break;
-                    };
-                    selected.push((idx, id));
-                    let name = &self.repo.get(id).unwrap().name;
-                    choices.retain(|&(_, other)| &self.repo.get(other).unwrap().name != name);
-                }
-                let mut indices = selected.iter().map(|&(idx, _)| idx).collect::<Vec<_>>();
-                indices.sort_unstable();
-                let mut buffs = std::collections::BTreeMap::new();
-                for index in indices.into_iter().rev() {
-                    deck.remove(index);
-                    if !self.deck_changes[i].is_empty() {
-                        buffs.insert(index, self.deck_changes[i].remove(index).1);
-                    }
-                }
-                let mut bound = vec![];
-                for (index, card) in selected {
-                    if let Some(entity) = self.summon_modified(
-                        i,
-                        card,
-                        buffs.get(&index).copied().unwrap_or_default(),
-                    ) {
-                        bound.push((entity, card));
-                    }
-                }
-                if let Some(key) = &op.target_key {
-                    self.queue.bindings.insert(key.clone(), bound);
-                }
-            }
-            "draw_filtered" => {
-                let mut drawn_names = Vec::new();
-                let limit = if op.draw_all_named.is_some() {
-                    self.state.players[i].deck.len()
-                } else {
-                    amount as usize
-                };
-                for _ in 0..limit {
-                    let candidates = self.state.players[i]
-                        .deck
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(idx, id)| {
-                            let c = self.repo.get(*id)?;
-                            ((!op.combo_cost || c.cost as usize == self.played[i])
-                                && !drawn_names.contains(&c.name)
-                                && op.deck_card_id_filter.is_none_or(|wanted| *id == wanted)
-                                && op
-                                    .life_min_filter
-                                    .is_none_or(|n| c.life.is_some_and(|v| v >= n))
-                                && op
-                                    .life_max_filter
-                                    .is_none_or(|n| c.life.is_some_and(|v| v <= n))
-                                && op.draw_all_named.is_none_or(|wanted| *id == wanted)
-                                && op
-                                    .deck_ability_filter
-                                    .as_ref()
-                                    .is_none_or(|kw| c.ability_keywords.contains(kw))
-                                && op
-                                    .card_type_filter
-                                    .as_ref()
-                                    .is_none_or(|t| t == &c.card_type)
-                                && op.class_id_filter.is_none_or(|cl| cl == c.class_id)
-                                && op.cost_min_filter.is_none_or(|v| v <= c.cost)
-                                && op.cost_max_filter.is_none_or(|v| v >= c.cost))
-                            .then_some(idx)
-                        })
-                        .collect::<Vec<_>>();
-                    let Some(&index) = self.state.rng.choice(&candidates) else {
-                        break;
-                    };
-                    let card = self.state.players[i].deck.remove(index);
-                    if op.distinct_card_names {
-                        drawn_names.push(self.repo.get(card).unwrap().name.clone());
-                    }
-                    if let Some(key) = &op.target_key {
-                        self.queue
-                            .bindings
-                            .entry(key.clone())
-                            .or_default()
-                            .push((self.state.next_entity_id, card));
-                    }
-                    self.draw_modified(i, card, index);
-                }
-            }
-            "add_leader_barrier" => self.leader_barriers[i] += amount as u32,
-            "add_combo" => {
-                let owner = if op.target == "enemy_leader" {
-                    1 - i
-                } else {
-                    i
-                };
-                self.played[owner] += amount as usize;
-            }
-            "change_leader_max_health" => {
-                let owner = if op.target == "enemy_leader" {
-                    1 - i
-                } else {
-                    i
-                };
-                let p = &mut self.state.players[owner];
-                p.max_health = (p.max_health + amount as i32).max(1);
-                p.health = p.health.min(p.max_health);
-            }
-            "increase_countdown" if op.target == "all_own_emblems" && op.emblem_id.is_none() => {
-                for crest in &mut self.emblems[i] {
-                    if let Some(n) = &mut crest.countdown {
-                        *n = n.saturating_add(amount as u8);
-                    }
-                }
-            }
-            "increase_countdown" | "remove_emblem" | "reduce_countdown"
-                if op.emblem_id.is_some() =>
-            {
-                let name = op.emblem_id.as_ref().unwrap();
-                if let Some(index) = self.emblems[i]
-                    .iter()
-                    .position(|item| item.emblem_id == *name)
-                {
-                    let item = &mut self.emblems[i][index];
-                    if op.kind == "increase_countdown" {
-                        if let Some(n) = item.countdown.as_mut() {
-                            *n = n.saturating_add(amount as u8);
-                        }
-                        return;
-                    }
-                    if op.kind == "reduce_countdown" {
-                        let Some(n) = item.countdown.as_mut() else {
-                            return;
-                        };
-                        *n = n.saturating_sub(amount as u8);
-                        if *n > 0 {
-                            return;
-                        }
-                    }
-                    let expired = self.emblems[i].remove(index);
-                    self.queue(
-                        i,
-                        expired.source,
-                        expired.entity_id,
-                        &format!("emblem:{name}:expire"),
-                    );
-                }
-            }
-            "discard_evidence_damage" => {
-                let ids = self.state.players[i]
-                    .hand
-                    .iter()
-                    .filter_map(|&(card, id)| {
-                        let c = self.repo.get(card).unwrap();
-                        (c.tribe_id == 21 && c.card_type == "护符").then_some(id)
-                    })
-                    .collect::<Vec<_>>();
-                let mut discard = op.clone();
-                discard.banish_costs = None;
-                discard.kind = "discard".into();
-                self.perform(i, &discard, &ids);
-                let mut hit = discard;
-                hit.kind = "damage_unit".into();
-                hit.target = "random_enemy_unit".into();
-                for _ in ids {
-                    self.queue.jobs.push_back(Job::Effect {
-                        owner: i,
-                        source: 0,
-                        op: Box::new(hit.clone()),
-                    });
-                }
-            }
-            "draw_summon_forest_follower" => {
-                let entity = self.state.next_entity_id;
-                self.draw_for(i);
-                if self.boards[i].len() < 5
-                    && let Some(&(id, last)) = self.state.players[i].hand.last()
-                    && last == entity
-                    && let Some(card) = self.repo.get(id)
-                    && card.class_id == 1
-                    && card.card_type == "随从"
-                {
-                    self.state.players[i].hand.pop();
-                    self.turn_discounts.remove(&entity);
-                    if self.summon_entity(i, id, entity).is_some()
-                        && let Some((attack, life)) = self.hand_buffs.remove(&entity)
-                    {
-                        let u = self.boards[i].last_mut().unwrap();
-                        u.modify_attack(attack);
-                        u.health += life;
-                    }
-                }
-            }
-            "remove_all_emblems" => {
-                for side in &mut self.emblems {
-                    side.clear();
-                }
-            }
-            "win_on_empty" => self.win_on_empty[i] = true,
-            "gain_emblem" => {
-                let owner = if op.target == "enemy_leader" {
-                    1 - i
-                } else {
-                    i
-                };
-                let name = op.emblem_id.as_ref().unwrap();
-                let (countdown, replace) = self.programs[&op.emblem_source].emblems[name];
-                let list = &mut self.emblems[owner];
-                if let Some(idx) = list.iter().position(|a| a.emblem_id == *name) {
-                    if !replace {
-                        return;
-                    }
-                    list.remove(idx);
-                }
-                if list.len() + self.faiths[owner].len() < 5 {
-                    list.push(Emblem {
-                        emblem_id: name.clone(),
-                        entity_id: self.state.next_entity_id,
-                        source: op.emblem_source,
-                        countdown,
-                    });
-                    self.state.next_entity_id += 1;
-                    self.queue(
-                        owner,
-                        op.emblem_source,
-                        self.state.next_entity_id - 1,
-                        &format!("emblem:{name}:gain"),
-                    );
-                }
-            }
-            "banish_lowest_cost_hand" => {
-                let mut cheapest = i64::MAX;
-                let mut options = vec![];
-                for (index, &(card, entity)) in self.state.players[i].hand.iter().enumerate() {
-                    let cost = self.cost(card, entity);
-                    if cost > cheapest {
-                        continue;
-                    }
-                    if cost < cheapest {
-                        cheapest = cost;
-                        options.clear();
-                    }
-                    options.push(index);
-                }
-                if let Some(&index) = self.state.rng.choice(&options) {
-                    let (card, entity) = self.state.players[i].hand.remove(index);
-                    self.discounts.remove(&entity);
-                    self.hand_buffs.remove(&entity);
-                    self.spellboosts.remove(&entity);
-                    self.hand_keywords.remove(&entity);
-                    self.no_last_words.remove(&entity);
-                    self.banished[i].push((card, entity));
-                }
-            }
-            "banish_deck_duplicates" => {
-                let mut seen = std::collections::BTreeSet::new();
-                let mut pos = 0;
-                self.state.players[i].deck.retain(|&card| {
-                    if seen.insert(card) {
-                        pos += 1;
-                        true
-                    } else {
-                        self.banished[i].push((card, 0));
-                        if !self.deck_changes[i].is_empty() {
-                            self.deck_changes[i].remove(pos);
-                        }
-                        false
-                    }
-                });
-            }
-            "consume_evidence" => {
-                if let Some(u) = self.boards[i].iter_mut().find(|u| u.evidence_count > 0) {
-                    u.evidence_count = u.evidence_count.saturating_sub(amount as u32);
-                    u.destroyed = u.evidence_count == 0;
-                }
-            }
-            "restore_evolution_points" | "restore_super_evolution_points" => {
-                let p = &mut self.state.players[i];
-                let points = if op.kind == "restore_evolution_points" {
-                    &mut p.evolution_points
-                } else {
-                    &mut p.super_evolution_points
-                };
-                *points = points.saturating_add(amount.min(2) as u8).min(2);
-            }
-            "add_earth_sigils" => {
-                if let Some(u) = self.boards[i].iter_mut().find(|u| u.earth_sigil_count > 0) {
-                    u.earth_sigil_count += amount as u32;
-                } else if self.summon(i, 90031210).is_some() {
-                    self.boards[i].last_mut().unwrap().earth_sigil_count = amount as u32;
-                }
-            }
-            "add_shadows" => self.state.players[i].shadows += amount as usize,
-            "draw" => {
-                let i = if op.target == "enemy_leader" {
-                    1 - i
-                } else {
-                    i
-                };
-                for _ in 0..amount {
-                    let fresh = self.state.next_entity_id;
-                    let card = self.state.players[i].deck.last().copied();
-                    self.draw_for(i);
-                    if let (Some(key), Some(card)) = (&op.target_key, card) {
-                        self.queue
-                            .bindings
-                            .entry(key.clone())
-                            .or_default()
-                            .push((fresh, card));
-                    }
-                    if self.winner().is_some() {
-                        break;
-                    }
-                }
-            }
-            "grant_effect_destroy_immunity" => {
-                self.granted_immunity.extend(targets.iter().copied());
-            }
-            "grant_puppet_damage" | "grant_draw" | "grant_summon" | "grant_resummon" => {
-                for &entity in targets {
-                    let card = if op.kind == "grant_resummon" {
-                        self.boards[i]
-                            .iter()
-                            .find(|u| u.entity_id == entity)
-                            .map(|u| u.card_id)
-                    } else {
-                        op.card_id
-                    };
-                    let word = if op.kind == "grant_puppet_damage" {
-                        GrantedWord::PuppetDamage
-                    } else if op.kind == "grant_draw" {
-                        GrantedWord::Draw
-                    } else if let Some(id) = card {
-                        GrantedWord::Summon(id)
-                    } else {
-                        continue;
-                    };
-                    self.granted_words.entry(entity).or_default().push(word);
-                }
-            }
-            "summon_copy" => {
-                for &entity in targets {
-                    if let Some(unit) = self.boards[i].iter().find(|u| u.entity_id == entity) {
-                        self.summon(i, unit.card_id);
-                    }
-                }
-            }
-            "summon_exact_copy" => {
-                let mut bound = vec![];
-                for &original in targets {
-                    let Some(mut copy) = self.boards[i]
-                        .iter()
-                        .find(|u| u.entity_id == original)
-                        .cloned()
-                    else {
-                        continue;
-                    };
-                    let Some(fresh) = self.summon(i, copy.card_id) else {
-                        break;
-                    };
-                    if let Some(words) = self.granted_words.get(&original).cloned() {
-                        self.granted_words.insert(fresh, words);
-                    }
-                    if self.granted_immunity.contains(&original) {
-                        self.granted_immunity.insert(fresh);
-                    }
-                    if self.no_last_words.contains(&original) {
-                        self.no_last_words.insert(fresh);
-                    }
-                    copy.health += op.secondary_amount;
-                    copy.entity_id = fresh;
-                    copy.used = false;
-                    copy.attacks_made = 0;
-                    copy.summoned_this_turn = true;
-                    copy.face = copy.storm;
-                    copy.ready = copy.face
-                        || copy.granted_rush
-                        || self.programs[&copy.card_id].keywords.contains("突进");
-                    if let Some(&bonus) = self.temporary_attack.get(&original) {
-                        self.temporary_attack.insert(fresh, bonus);
-                    }
-                    bound.push((fresh, copy.card_id));
-                    *self.boards[i].last_mut().unwrap() = copy;
-                }
-                if let Some(key) = &op.target_key {
-                    self.queue.bindings.insert(key.clone(), bound);
-                }
-            }
-            "reanimate" => {
-                let mut best = Vec::new();
-                let mut highest = -1;
-                for &id in &self.destroyed_followers[i] {
-                    let cost = self.repo.get(id).unwrap().cost;
-                    if cost > amount || cost < highest {
-                        continue;
-                    }
-                    if cost > highest {
-                        best.clear();
-                        highest = cost;
-                    }
-                    best.push(id);
-                }
-                let summoned = self
-                    .state
-                    .rng
-                    .choice(&best)
-                    .copied()
-                    .and_then(|card| self.summon(i, card).map(|id| (id, card)));
-                if let Some(key) = &op.target_key {
-                    self.queue
-                        .bindings
-                        .insert(key.clone(), summoned.into_iter().collect());
-                }
-            }
-            "select_targets" => {
-                if let Some(key) = &op.target_key {
-                    self.queue.own_amulet_targets.remove(key);
-                    if self.boards[i]
-                        .iter()
-                        .any(|u| u.amulet && targets.contains(&u.entity_id))
-                    {
-                        self.queue.own_amulet_targets.insert(key.clone());
-                    }
-                }
-            }
-            "shuffle_highest_destroyed" => {
-                let history = &self.destroyed_followers[i];
-                if let Some(max) = history
-                    .iter()
-                    .map(|id| self.repo.get(*id).unwrap().cost)
-                    .max()
-                {
-                    let candidates = history
-                        .iter()
-                        .copied()
-                        .filter(|id| self.repo.get(*id).unwrap().cost == max)
-                        .collect::<Vec<_>>();
-                    let card = *self.state.rng.choice(&candidates).unwrap();
-                    let deck = &mut self.state.players[i].deck;
-                    let idx = self.state.rng.randbelow(deck.len() + 1);
-                    deck.insert(idx, card);
-                    if !self.deck_changes[i].is_empty() {
-                        self.deck_changes[i].insert(idx, (0, 0));
-                    }
-                }
-            }
-            "summon_distinct_destroyed" => {
-                let mut index = std::collections::BTreeMap::new();
-                let mut cards = vec![];
-                for &card in &self.destroyed_followers[i] {
-                    let name = &self.repo.get(card).unwrap().name;
-                    if let Some(&idx) = index.get(name) {
-                        cards[idx] = card;
-                    } else {
-                        index.insert(name, cards.len());
-                        cards.push(card);
-                    }
-                }
-                for id in self
-                    .state
-                    .rng
-                    .sample(&cards, cards.len().min(amount as usize))
-                {
-                    self.summon(i, id);
-                }
-            }
-            "summon_destroyed_amulets" => {
-                let mut names = std::collections::BTreeSet::new();
-                let mut options = self.destroyed_amulets[i]
-                    .iter()
-                    .copied()
-                    .filter(|&id| {
-                        let card = self.repo.get(id).unwrap();
-                        op.history_filter
-                            .as_ref()
-                            .is_none_or(|f| f.matches_as(card, "护符"))
-                            && (!op.distinct_card_names || names.insert(&card.name))
-                    })
-                    .collect::<Vec<_>>();
-                if op.highest_base_cost_only
-                    && let Some(high) = options
-                        .iter()
-                        .map(|id| self.repo.get(*id).unwrap().cost)
-                        .max()
-                {
-                    options.retain(|id| self.repo.get(*id).unwrap().cost == high);
-                }
-                for id in self.state.rng.sample(
-                    &options,
-                    options
-                        .len()
-                        .min(amount as usize)
-                        .min(5 - self.boards[i].len()),
-                ) {
-                    if let Some(n) = self.programs[&id].crystal {
-                        let entity = self.state.next_entity_id;
-                        self.state.next_entity_id += 1;
-                        self.boards[i].push(Unit {
-                            listener_flags: self.programs[&id].listener_flags,
-                            card_id: id,
-                            entity_id: entity,
-                            amulet: true,
-                            countdown: Some(n),
-                            aura: self.repo.get(id).unwrap().ability_keywords.contains("灵气"),
-                            ..Default::default()
-                        });
-                    } else {
-                        self.summon(i, id);
-                    }
-                }
-            }
-            "copy_destroyed_followers_to_hand" => {
-                let mut names = std::collections::BTreeSet::new();
-                let candidates = self.destroyed_followers[i]
-                    .iter()
-                    .copied()
-                    .filter(|&card| {
-                        let c = self.repo.get(card).unwrap();
-                        op.history_filter.as_ref().is_none_or(|f| f.matches(c))
-                            && (!op.distinct_card_names || names.insert(&c.name))
-                    })
-                    .collect::<Vec<_>>();
-                for card in self
-                    .state
-                    .rng
-                    .sample(&candidates, candidates.len().min(amount as usize))
-                {
-                    self.enter_hand(i, card);
-                }
-            }
-            "summon" => {
-                let card = op.card_id.unwrap();
-                let summoned = self.summon(
-                    if op.target == "enemy_leader" {
-                        1 - i
-                    } else {
-                        i
-                    },
-                    card,
-                );
-                if let Some(key) = &op.target_key {
-                    self.queue.bindings.insert(
-                        key.clone(),
-                        summoned.into_iter().map(|id| (id, card)).collect(),
-                    );
-                }
-            }
-            "add_card" => {
-                let card = op.card_id.unwrap();
-                let fresh = self.state.next_entity_id;
-                if op.mode.as_deref() == Some("set") && self.state.players[i].hand.len() < 9 {
-                    self.discounts
-                        .insert(fresh, self.repo.get(card).unwrap().cost - amount);
-                }
-                self.enter_hand(i, card);
-                if let Some(key) = &op.target_key {
-                    self.queue.bindings.insert(key.clone(), vec![(fresh, card)]);
-                }
-            }
-            "damage_leader" | "heal_leader" => {
-                let scores = op.candidate_extreme.map(|extreme| {
-                    self.state
-                        .players
-                        .each_ref()
-                        .map(|p| extreme.key(0, i64::from(p.health)))
-                });
-                for j in [i, 1 - i] {
-                    if scores.is_some_and(|s| s[j] < s[1 - j]) {
-                        continue;
-                    }
-                    if (op.target == "own_leader" && j != i)
-                        || (op.target == "enemy_leader" && j == i)
-                    {
-                        continue;
-                    }
-                    if op.kind == "damage_leader" {
-                        self.deal_to_leader(j, amount);
-                        continue;
-                    }
-                    let maximum = self.state.players[j].max_health;
-                    let hp = &mut self.state.players[j].health;
-                    let old = *hp;
-                    *hp = (*hp + amount as i32).min(maximum);
-                    if *hp > old {
-                        self.heal_listeners(j);
-                    }
-                }
-            }
-            "spend_mana" => {
-                let p = &mut self.state.players[i];
-                let n = amount as u8;
-                if n <= p.mana {
-                    if p.extra_pp_pending && p.mana == n {
-                        p.extra_pp_pending = false;
-                        p.extra_pp_uses += 1;
-                    }
-                    p.mana -= n;
-                }
-            }
-            "restore_mana" => {
-                let p = &mut self.state.players[i];
-                let cap = p.max_mana + u8::from(self.extra_turn == Some((i, self.state.turn)));
-                p.mana += amount.min(i64::from(cap.saturating_sub(p.mana))) as u8
-            }
-            "change_max_mana" => {
-                let p = &mut self.state.players[i];
-                p.max_mana = (p.max_mana as i64 + amount).min(10) as u8
-            }
-            _ => {
-                for owner in 0..2 {
-                    for id in targets {
-                        let Some(idx) = self.boards[owner].iter().position(|u| u.entity_id == *id)
-                        else {
-                            continue;
-                        };
-                        let u = &mut self.boards[owner][idx];
-                        let protected = u.super_evolved && owner == self.state.active_player;
-                        match op.kind.as_str() {
-                            "grant_attacks_per_turn" => {
-                                let limit = if op.duration.is_some() {
-                                    &mut u.temporary_limit
-                                } else {
-                                    &mut u.granted_limit
-                                };
-                                *limit = (*limit).max(amount as u8);
-                                u.used = u.attacks_made
-                                    >= self.programs[&u.card_id]
-                                        .attack_limit
-                                        .max(u.granted_limit)
-                                        .max(u.temporary_limit);
-                            }
-                            "evolve_unit" | "super_evolve_unit" => {
-                                if !u.evolved && !u.amulet {
-                                    let sup = op.kind == "super_evolve_unit";
-                                    let card = self.evolve_stats(owner, *id, sup);
-                                    let pending_play=self.queue.jobs.iter().position(|job|matches!(job,Job::ResolvePlay(_,_,entity,_,_) if entity==id)).map(|pos|self.queue.jobs.split_off(pos));
-                                    self.before_last_words(|g| {
-                                        g.queue(owner, card, *id, "self_evolved");
-                                        g.schedule_evolution_listeners(owner);
-                                        if sup {
-                                            g.queue(owner, card, *id, "self_super_evolved");
-                                            g.on_super_evolution(owner, *id, card);
-                                        }
-                                    });
-                                    if let Some(mut jobs) = pending_play {
-                                        self.queue.jobs.append(&mut jobs);
-                                    }
-                                }
-                            }
-                            "add_attack_restriction" => {
-                                if op.duration.as_deref() == Some("permanent") {
-                                    u.permanent_lock = true;
-                                } else {
-                                    u.cannot_attack[if op.duration.as_deref()
-                                        == Some("until_end_of_turn")
-                                    {
-                                        i
-                                    } else {
-                                        1 - i
-                                    }] = true;
-                                }
-                            }
-                            "grant_turn_end_destroy" => {
-                                u.destroy_at_end[if op.turn_end_destroy_timing.as_deref()
-                                    == Some("owner_turn")
-                                {
-                                    owner
-                                } else {
-                                    1 - owner
-                                }] = true
-                            }
-                            "grant_turn_end_banish" => u.banish_at_end = true,
-                            "add_random_keywords" => {
-                                for k in self.state.rng.sample(&op.keywords, amount as usize) {
-                                    u.grant(&k, u.storm);
-                                }
-                            }
-                            "remove_keyword" => u.ward = false,
-                            "add_keyword" if op.keyword.as_deref() == Some("潜行") => {
-                                u.ambush = true;
-                                if op.duration.is_some() {
-                                    u.ambush_until = Some(1 - i);
-                                }
-                            }
-                            "add_keyword" => u.grant(op.keyword.as_deref().unwrap(), u.storm),
-                            "remove_all_abilities" => {
-                                u.silenced = true;
-                                u.ward = false;
-                                u.storm = false;
-                                u.bane = false;
-                                u.drain = false;
-                                u.barrier = false;
-                                u.extra_barriers = 0;
-                                u.ambush = false;
-                                u.aura = false;
-                                u.intimidate = false;
-                                u.ambush_until = None;
-                                u.granted_rush = false;
-                                u.granted_limit = 0;
-                                u.temporary_limit = 0;
-                                u.used = u.attacks_made > 0;
-                                u.permanent_lock = false;
-                                u.cannot_attack = [false; 2];
-                                u.end_curses = 0;
-                                u.damage_replace = None;
-                                u.banish_at_end = false;
-                                u.destroy_at_end = [false; 2];
-                                if u.summoned_this_turn {
-                                    u.face = false;
-                                    u.ready = u.evolved && owner == i && !u.used;
-                                }
-                                self.granted_words.remove(id);
-                                self.granted_immunity.remove(id);
-                                self.no_last_words.insert(*id);
-                            }
-                            "grant_curse" => u.end_curses = u.end_curses.saturating_add(1),
-                            "inherit_shikigami" => {
-                                let (a, h) = self.fallen_shikigami[i];
-                                u.modify_attack(a);
-                                u.health += h;
-                            }
-                            "double_stats" => {
-                                self.temporary_attack.remove(&u.entity_id);
-                                u.attack_deficit = 0;
-                                u.attack *= 2;
-                                u.health *= 2;
-                                u.wounds = 0;
-                            }
-                            "set_stats" => {
-                                if let Some(value) = op.attack {
-                                    self.temporary_attack.remove(&u.entity_id);
-                                    u.attack_deficit = 0;
-                                    u.attack = value;
-                                }
-                                if let Some(value) = op.health {
-                                    u.health = value;
-                                    u.wounds = 0;
-                                }
-                            }
-                            "heal_full" => {
-                                u.health += u.wounds;
-                                u.wounds = 0;
-                            }
-                            "heal_unit" => {
-                                let restored = u.wounds.min(amount);
-                                u.health += restored;
-                                u.wounds -= restored;
-                            }
-                            "buff_unit" => {
-                                if op.duration.is_some() {
-                                    *self.temporary_attack.entry(u.entity_id).or_default() +=
-                                        amount;
-                                }
-                                u.modify_attack(amount);
-                                let health = if op.mirror_amount {
-                                    amount
-                                } else {
-                                    op.secondary_amount
-                                };
-                                u.health += health;
-                                if amount > 0 || health > 0 {
-                                    let (card, entity) = (u.card_id, u.entity_id);
-                                    if self.programs[&card].triggers.contains_key("buffed") {
-                                        self.queue(owner, card, entity, "buffed");
-                                    }
-                                    if self.programs[&card].triggers.contains_key("first_buff")
-                                        && owner == self.active()
-                                        && self
-                                            .queue
-                                            .emblem_turn
-                                            .insert((entity, "first_buff".into()), self.state.turn)
-                                            != Some(self.state.turn)
-                                    {
-                                        self.queue(owner, card, entity, "first_buff");
-                                    }
-                                }
-                                if health < 0 {
-                                    self.life_reduced(owner);
-                                }
-                            }
-                            "damage_unit" => {
-                                u.damage(if protected { 0 } else { amount });
-                            }
-                            "reduce_countdown" | "increase_countdown" => {
-                                if let Some(timer) = &mut u.countdown {
-                                    *timer = if op.kind == "reduce_countdown" {
-                                        timer.saturating_sub(amount as u8)
-                                    } else {
-                                        timer.saturating_add(amount as u8)
-                                    };
-                                }
-                            }
-                            "destroy" => {
-                                if u.earth_sigil_count == 0
-                                    && !protected
-                                    && (u.silenced || !self.programs[&u.card_id].destroy_immune)
-                                    && !self.granted_immunity.contains(&u.entity_id)
-                                {
-                                    if u.amulet {
-                                        u.destroyed = true;
-                                    } else {
-                                        u.health = 0;
-                                    }
-                                }
-                            }
-                            "return_to_hand" => {
-                                let u = self.boards[owner].remove(idx);
-                                if !u.amulet {
-                                    self.follower_left(owner);
-                                }
-                                if (u.silenced || !self.programs[&u.card_id].banish_on_leave)
-                                    && self.state.players[owner].hand.len() < 9
-                                {
-                                    self.enter_hand(owner, u.card_id);
-                                } else {
-                                    self.banished[owner].push((u.card_id, u.entity_id));
-                                    self.board_banished(owner, u.card_id, u.amulet);
-                                }
-                            }
-                            "banish" | "banish_same_name" => {
-                                let u = self.boards[owner].remove(idx);
-                                self.banished[owner].push((u.card_id, u.entity_id));
-                                self.queue(owner, u.card_id, u.entity_id, "banished_from_board");
-                                self.board_banished(owner, u.card_id, u.amulet);
-                            }
-                            _ => unreachable!("validated operation"),
-                        }
-                    }
-                }
-            }
-        }
+    fn summon_snapshot(&mut self, i:usize, original:u64, health_delta:i64) -> Option<(u64,i64)> {
+        let mut copy=self.boards[i].iter().find(|u|u.entity_id==original)
+            .or_else(||self.queue.banished_units.get(&original))?.clone();
+        let card=copy.card_id;
+        let fresh=self.summon(i,card)?;
+        self.inherit_entity(original,fresh);
+        // Movement belongs to the newly summoned entity, effects belong to the copy.
+        copy.health+=health_delta;
+        copy.entity_id=fresh;
+        copy.used=false;
+        copy.attacks_made=0;
+        copy.summoned_this_turn=true;
+        copy.face=copy.storm;
+        copy.ready=copy.face || copy.granted_rush ||
+            (!copy.silenced && self.programs[&card].keywords.contains("突进"));
+        *self.boards[i].last_mut().unwrap()=copy;
+        Some((fresh,card))
     }
     fn finish_spellboost(&mut self) {
         if let Some(owner) = self.queue.pending_spell.take()
             && self.state.players.iter().all(|p| p.health > 0)
         {
             for n in 0..self.state.players[owner].hand.len() {
-                let entity = self.state.players[owner].hand[n].1;
-                self.boost_in_hand(owner, entity, 1);
+                let (card, entity) = self.state.players[owner].hand[n];
+                self.apply_hand_boost(owner, card, entity, 1);
             }
         }
     }
@@ -3003,6 +1959,8 @@ impl Battle<'_> {
             }
             let Some(job) = self.queue.jobs.pop_front() else {
                 self.finish_spellboost();
+                self.queue.pending_burst.clear();
+                self.queue.banished_units.clear();
                 self.queue.dead_evolved.clear();
                 self.queue.dead_amulets.clear();
                 self.queue.costs.clear();
@@ -3010,7 +1968,7 @@ impl Battle<'_> {
                 self.queue.steps = 0;
                 break;
             };
-            if !matches!(&job, Job::Trigger(..)) {
+            if !matches!(&job, Job::Trigger(..) | Job::EndHandExchange) {
                 self.queue.steps += 1;
             }
             if self.queue.steps > 512 {
@@ -3029,7 +1987,7 @@ impl Battle<'_> {
                         .iter()
                         .position(|job| matches!(job,Job::ResolvePlay(_,_,eid,_,_) if *eid==entity))
                         .map(|pos| self.queue.jobs.split_off(pos));
-                    self.queue(i, card, entity, &key);
+                    self.queue_bound(i,card,entity,&key,entity,id);
                     if let Some(mut later) = pending {
                         self.queue.jobs.append(&mut later);
                     }
@@ -3101,7 +2059,7 @@ impl Battle<'_> {
                 }
                 Job::DrawCrest(owner, card, entity, key) => self.queue(owner, card, entity, &key),
                 Job::CopyBanished(owner, id) => {
-                    self.summon(owner, id);
+                    self.summon_snapshot(owner, id, 0);
                 }
                 Job::ConsumeCrest(owner, id) => {
                     self.emblems[owner].retain(|a| a.entity_id != id);
@@ -3116,12 +2074,16 @@ impl Battle<'_> {
                     {
                         let card = self.state.players[i].deck.remove(idx);
                         let (_, buff) = self.take_deck_change(i, idx);
-                        self.summon_modified(i, card, buff);
+                        let old = self.take_returned(i, idx);
+                        if let (Some(old), Some(e)) = (old, self.summon_modified(i, card, buff)) {
+                            self.apply_returned_unit(i, old, e);
+                        }
                     }
                 }
                 Job::ActCrest(owner) => self.owner_emblem_event(owner, "amulet_activated"),
                 Job::AnnounceAct(owner, evidence) => self.announce_act(owner, evidence),
                 Job::Discount(owner, entity, n) => {
+#[cfg(feature="four-l")] if let Some(&(cid,_))=self.state.players[owner].hand.iter().find(|h|h.1==entity){let prog=&self.programs[&cid];let ev=if prog.rite_discount{"earth_rite_activated"}else if prog.crystal_reduction{"follower_summoned"}else{"follower_evolved"};self.queue.hand_l(owner,cid,entity,ev,self.state.turn);}
                     if self.state.players[owner]
                         .hand
                         .iter()
@@ -3137,11 +2099,16 @@ impl Battle<'_> {
                         log.push(format!("{id}:{name}"));
                     }
                 }
+                Job::EndHandExchange => self.queue.pending_burst.clear(),
                 Job::EndLastWords => {
+                    #[cfg(feature="four-l")]
+                    self.queue.log_l(29,self.active(),0,0,0,self.state.turn);
                     self.queue.in_last_words = false;
                     self.collect();
                 }
                 Job::LastWords => {
+                    #[cfg(feature="four-l")]
+                    self.queue.log_l(28,self.active(),0,0,0,self.state.turn);
                     self.queue.in_last_words = true;
                     // Lethal ends the match before deferred death triggers can draw or summon.
                     if self.state.players.iter().any(|p| p.health <= 0) {
@@ -3150,14 +2117,22 @@ impl Battle<'_> {
                     }
                 }
                 Job::Grave(i, id, e) => {
+                    #[cfg(feature = "four-l")]
+                    { self.queue.log_l(7,i,id,e,0,self.state.turn); }
                     self.state.players[i].shadows += 1;
-                    self.state.players[i].graveyard.push((id, e));
+                    #[cfg(feature="four-l")]
+{self.queue.causes_l.insert(e,"spell_resolved");}
+self.state.players[i].graveyard.push((id, e));
+                    #[cfg(feature = "four-l")]
+                    { self.queue.log_l(37,i,id,e,1,self.state.turn); }
                 }
                 Job::Effect {
                     owner: i,
                     source,
                     op,
                 } => {
+                    #[cfg(feature = "four-l")]
+                    { self.queue.source_l=source; }
                     if op.kind == "replay_source_fanfare" {
                         if let Some(u) = self.boards[i].iter().find(|u| u.entity_id == source) {
                             let id = u.card_id;
@@ -3180,6 +2155,8 @@ impl Battle<'_> {
                         if indices.is_empty() {
                             continue;
                         }
+                        #[cfg(feature="four-l")]
+                        self.queue.log_l(72,i,0,source,op.target_count.unwrap() as i64,self.state.turn);
                         for idx in self
                             .state
                             .rng
@@ -3189,6 +2166,8 @@ impl Battle<'_> {
                         {
                             if op.wheel {
                                 self.wheels.entry(source).or_default().insert(idx);
+                                #[cfg(feature = "four-l")]
+                                { self.queue.wheel_history.entry(source).or_default().push(idx); }
                             }
                             for child in op.modes[idx].1.iter().rev() {
                                 self.queue.jobs.push_front(Job::Effect {
@@ -3206,6 +2185,8 @@ impl Battle<'_> {
                             self.mode_options.remove(k as usize);
                             self.queue.selected.push(id);
                             if self.queue.selected.len() == self.queue.required {
+                                #[cfg(feature="four-l")]
+                                self.queue.log_l(101,i,0,source,self.queue.selected.len() as i64,self.state.turn);
                                 let selected = std::mem::take(&mut self.queue.selected);
                                 self.queue.required = 0;
                                 self.queue.options.clear();
@@ -3274,6 +2255,9 @@ impl Battle<'_> {
                                 continue;
                             };
                             u.earth_sigil_count = left;
+                            #[cfg(feature="four-l")]
+                            self.queue
+                                .log_l(48, i, 0, source, quantity, self.state.turn);
                             for &(card, entity) in &self.state.players[i].hand {
                                 if self.programs[&card].rite_discount {
                                     self.queue.jobs.push_back(Job::Discount(i, entity, 1));
@@ -3291,6 +2275,10 @@ impl Battle<'_> {
                                 continue;
                             };
                             self.state.players[i].shadows = left;
+                            #[cfg(feature = "four-l")]
+                            {
+                                self.queue.log_l(39, i, 0, 0, quantity, self.state.turn);
+                            }
                         }
                         if op.kind == "repeat" {
                             if quantity > 100 {
@@ -3330,10 +2318,11 @@ impl Battle<'_> {
                     }
                     if op.is_selected() && !ids.is_empty() {
                         if let Some(index) = choice.take() {
+                            let index=self.queue.grave_page.unwrap_or(0)*16+index as usize;
                             let selected = *self
                                 .queue
                                 .options
-                                .get(index as usize)
+                                .get(index)
                                 .ok_or("invalid choice index")?;
                             if !ids.contains(&selected) {
                                 return Err("stale target".into());
@@ -3343,6 +2332,7 @@ impl Battle<'_> {
                                 < op.target_count.unwrap_or(1).min(ids.len())
                             {
                                 self.queue.options.retain(|&x| x != selected);
+                                if self.queue.grave_page.is_some(){self.queue.grave_page=Some(0);}
                                 self.queue.jobs.push_front(Job::Effect {
                                     owner: i,
                                     source,
@@ -3350,12 +2340,14 @@ impl Battle<'_> {
                                 });
                                 return Ok(());
                             }
+                            self.queue.grave_page=None;
                             ids = std::mem::take(&mut self.queue.selected);
                             self.queue.required = 0;
                             self.queue.options.clear();
                             self.state.phase = Phase::Main;
                         } else {
                             self.queue.required = op.target_count.unwrap_or(1).min(ids.len());
+                            self.queue.grave_page=(op.target=="own_graveyard_card").then_some(0);
                             self.queue.options = ids;
                             self.queue.jobs.push_front(Job::Effect {
                                 owner: i,
@@ -3366,7 +2358,7 @@ impl Battle<'_> {
                             return Ok(());
                         }
                     } else if op.target.starts_with("random_") && !ids.is_empty() {
-                        let count = if op.crest_target_count {
+                        let count = if op.target=="random_own_graveyard_card" {1} else if op.crest_target_count {
                             self.emblems[i].len()
                         } else if op.other_board_count {
                             self.boards[i]
@@ -3415,8 +2407,8 @@ impl Battle<'_> {
                                 continue;
                             }
                             if op.kind == "summon_copy" {
-                                for (_, card) in bound.clone() {
-                                    self.summon(i, card);
+                                for (id, _) in bound.clone() {
+                                    self.summon_snapshot(i, id, 0);
                                 }
                                 continue;
                             }
@@ -3623,6 +2615,50 @@ mod tests {
         }
     }
     #[test]
+    fn crest_lethal_uses_active_seat_at_resolution() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        for turn in 0..2 {
+            let mut base = game(&repo);
+            if base.active() != turn {
+                base.apply(1 - turn, Action::EndTurn).unwrap();
+            }
+            let source = base.state.players[turn].hand[0].0;
+            for (timing, owner, active) in [
+                ("turn_end", turn, turn),
+                ("opponent_turn_end", 1 - turn, turn),
+                ("turn_start", 1 - turn, 1 - turn),
+            ] {
+                let mut setup = base.clone();
+                let program = std::sync::Arc::make_mut(&mut setup.programs)
+                    .get_mut(&source)
+                    .unwrap();
+                let damage = json!({"kind":"damage_leader","target":"all_leaders","amount":1});
+                program.triggers.insert(
+                    format!("emblem:test:{timing}"),
+                    vec![serde_json::from_value(damage).unwrap()],
+                );
+                setup.emblems[owner].push(Emblem {
+                    source,
+                    emblem_id: "test".into(),
+                    entity_id: 700,
+                    countdown: None,
+                });
+                for (hp, winner) in [([1, 1], 1 - active), ([2, 1], 0), ([1, 2], 1)] {
+                    let mut g = setup.clone();
+                    for (player, health) in g.state.players.iter_mut().zip(hp) {
+                        player.health = health;
+                    }
+                    g.apply(turn, Action::EndTurn).unwrap();
+                    assert_eq!(
+                        g.state.players.each_ref().map(|p| p.health),
+                        hp.map(|h| h - 1)
+                    );
+                    assert_eq!(g.winner(), Some(winner), "{timing} turn={turn} hp={hp:?}");
+                }
+            }
+        }
+    }
+    #[test]
     fn lethal_only_suppresses_later_death_batches() {
         let repo = Repository::open("../data/cards.sqlite3").unwrap();
         for lethal_before_batch in [true, false] {
@@ -3723,6 +2759,27 @@ mod tests {
         g
     }
     #[test]
+    fn super_own_turn_effect_protection() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g = structured(&repo);
+        let i = g.active();
+        for kind in ["distribute_damage", "destroy_same_name", "damage_unit", "destroy"] {
+            g.boards[i].clear();
+            let id = g.summon(i, 10814110).unwrap();
+            let u = &mut g.boards[i][0];
+            u.super_evolved = true;
+            u.evolved = true;
+            let hp = u.health;
+            let Job::Effect { op, .. } = effect(kind, "enemy_follower") else { unreachable!() };
+            g.perform(1-i, &op, &[id]);
+            assert_eq!(g.boards[i][0].health, hp, "{kind}");
+            g.state.active_player = 1-i;
+            g.perform(1-i, &op, &[id]);
+            assert!(g.boards[i][0].health < hp, "{kind}");
+            g.state.active_player = i;
+        }
+    }
+    #[test]
     fn attack_lethal_stops_before_combat() {
         let repo = Repository::open("../data/cards.sqlite3").unwrap();
         let mut g = structured(&repo);
@@ -3796,12 +2853,20 @@ mod tests {
         g.resolve(None).unwrap();
         assert!(g.boards[i][0].granted_rush);
         let card = g.boards[i][0].card_id;
+        let old = g.boards[i][0].entity_id;
+        g.boards[i][0].attack=7;
+        g.boards[i][0].ward=true;
+        g.temporary_attack.insert(old,2);
         g.queue(1 - i, 10652310, 101, "play");
         g.resolve(None).unwrap();
         g.resolve(Some(0)).unwrap();
         assert!(g.boards[i].is_empty());
-        assert_eq!(g.boards[1 - i][0].card_id, card);
-        assert!(!g.boards[1 - i][0].granted_rush);
+        let copy = &g.boards[1-i][0];
+        assert_eq!(copy.card_id,card);
+        assert_ne!(copy.entity_id,old);
+        assert_eq!(copy.attack,7);
+        assert!(copy.ward && copy.granted_rush);
+        assert_eq!(g.temporary_attack.get(&copy.entity_id),Some(&2));
     }
 
     #[test]
@@ -3855,6 +2920,82 @@ mod tests {
         }
     }
 
+    #[test]
+    fn overdraw_drops_returned_boost_counter() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g = structured(&repo);
+        let i = g.active();
+        g.state.players[i].deck = vec![10134310];
+        g.state.players[i].hand = (800..809).map(|e| (10001110, e)).collect();
+        g.returned[i] = vec![Some(900)];
+        g.spellboosts.insert(900, 5);
+        g.draw_for(i);
+        assert_eq!(g.state.players[i].graveyard.last().unwrap().0, 10134310);
+        assert!(g.spellboosts.is_empty());
+    }
+    #[test]
+    fn fascination_keeps_evolution_and_wounds() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g = structured(&repo);
+        let i = g.active();
+        let id = g.summon(1 - i, 10714120).unwrap();
+        g.evolve_stats(1 - i, id, false);
+        g.boards[1 - i][0].damage(4);
+        g.queue(i, 10652310, 700, "play");
+        g.resolve(None).unwrap();
+        g.resolve(Some(0)).unwrap();
+        let copy = &g.boards[i][0];
+        assert_ne!(copy.entity_id, id);
+        assert!(copy.evolved);
+        assert_eq!((copy.attack, copy.health, copy.wounds), (7, 3, 4));
+    }
+    #[test]
+    fn spellboost_consumers_match_japanese_card_text() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let g = structured(&repo);
+        let db = rusqlite::Connection::open_with_flags(
+            "../data/cards.sqlite3",
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ).unwrap();
+        let mut query = db.prepare(
+            "SELECT DISTINCT card_id FROM skill_texts
+             WHERE text_jpn LIKE '%スペルブースト時%】これ%' ORDER BY card_id",
+        ).unwrap();
+        let printed = query.query_map([], |r| r.get::<_, i64>(0)).unwrap()
+            .collect::<Result<Vec<_>, _>>().unwrap();
+        let compiled = g.programs.iter()
+            .filter_map(|(&id, program)| program.tracks_spellboost.then_some(id))
+            .collect::<Vec<_>>();
+        assert_eq!(compiled, printed);
+    }
+    #[test]
+    fn only_cards_using_spellboost_accumulate_it() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g = structured(&repo);
+        let i = g.active();
+        // Ordinary follower, provider, selectors, reduction, X, buff, threshold, transform.
+        g.state.players[i].hand = vec![
+            (10001110, 800), (10832310, 801), (10131310, 802), (10931120, 803),
+            (10032120, 804), (10132130, 805), (10131110, 806), (10833310, 807),
+            (10133310, 808),
+        ];
+        g.queue.pending_spell = Some(i);
+        g.finish_spellboost();
+        scripted(&mut g, serde_json::json!({
+            "kind":"spellboost_hand", "target":"all_own_hand", "amount":2
+        }));
+        let op = Op::parse(&serde_json::json!({
+            "kind":"spellboost_hand", "target":"own_hand", "amount":1,
+            "hand_filter":{"keyword":"魔力增幅"}
+        })).unwrap();
+        assert_eq!(g.candidates(i, 999, &op), [804, 805, 806, 807, 808]);
+        assert_eq!(g.spellboosts, (804..=808).map(|e| (e, 3)).collect());
+        assert_eq!(g.hand_buffs[&806], (3, 3));
+        g.state.players[i].hand.truncate(4);
+        assert!(g.candidates(i, 999, &op).is_empty());
+        g.state.players[i].mana = 10;
+        assert!(!g.legal().contains(&Action::PlayCard(2)));
+    }
     #[test]
     fn spellboost_payable_cost_and_drawn_cards() {
         let repo = Repository::open("../data/cards.sqlite3").unwrap();
@@ -4259,6 +3400,67 @@ mod tests {
         g.resolve(None).unwrap();
     }
     #[test]
+    fn grave_multi_page_identity_and_full_hand(){
+        let repo=Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g=structured(&repo);
+        let i=g.active();
+        g.state.players[i].graveyard=(800..834).map(|e|(10702110,e)).collect();
+        g.state.players[i].shadows=4;
+        g.state.players[i].hand=(700..707).map(|e|(10702110,e)).collect();
+        scripted(&mut g,serde_json::json!({"kind":"return_from_graveyard_to_hand","target":"own_graveyard_card","target_count":3}));
+        g.step(62).unwrap();g.step(62).unwrap();g.step(64).unwrap();
+        assert_eq!(g.queue.selected,[833]);
+        assert_eq!(g.queue.grave_page,Some(0));
+        assert!(!g.queue.options.contains(&833));
+        assert!(g.step(61).is_err());
+        g.step(62).unwrap();g.step(63).unwrap();
+        assert_eq!(g.queue.selected,[833,816]);
+        assert_eq!(g.state.players[i].hand.len(),7);
+        g.step(63).unwrap();
+        let p=&g.state.players[i];
+        assert_eq!(&p.hand[7..],&[(10702110,833),(10702110,816)]);
+        assert_eq!(p.graveyard.len(),32);
+        assert_eq!(p.graveyard[0].1,800);
+        assert_eq!(p.shadows,4);
+        assert!(g.queue.grave_page.is_none());
+        assert!(g.queue.selected.is_empty());
+    }
+    #[test]
+    fn grave_filtered_summon_and_banish(){
+        let repo=Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g=structured(&repo);
+        let i=g.active();
+        g.state.players[i].graveyard=vec![(10052310,801),(11054120,802),(11054120,803)];
+        scripted(&mut g,serde_json::json!({"kind":"summon_from_graveyard","target":"random_own_graveyard_card","cost_min":2,"cost_max":2}));
+        assert_eq!(g.boards[i].len(),1);
+        assert!([802,803].contains(&g.boards[i][0].entity_id));
+        scripted(&mut g,serde_json::json!({"kind":"banish_from_graveyard","target":"all_own_graveyard_cards","card_type_filter":"法术"}));
+        assert_eq!(g.banished[i],[(10052310,801)]);
+        assert_eq!(g.state.players[i].graveyard.len(),1);
+        assert_ne!(g.boards[i][0].entity_id,g.state.players[i].graveyard[0].1);
+        assert!(Op::parse(&serde_json::json!({"kind":"banish_from_graveyard","target":"enemy_graveyard_card"})).is_none());
+    }
+    #[test]
+    fn grave_page_round_trip(){
+        let repo=Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g=structured(&repo);
+        let i=g.active();
+        g.state.players[i].graveyard=(0..17).map(|j|(if j==16{11054120}else{10702110},800+j)).collect();
+        scripted(&mut g,serde_json::json!({"kind":"return_from_graveyard_to_hand","target":"own_graveyard_card"}));
+        assert!(g.step(61).is_err());
+        assert_eq!(g.checked_mask().unwrap().iter().sum::<u8>(),17);
+        g.step(62).unwrap();
+        assert!(g.step(64).is_err());
+        assert!(g.step(62).is_err());
+        #[cfg(feature="four-l")]
+        {let mut row=vec![0.;17047];g.extended(&std::collections::HashMap::from([(11054120,9)]),&[],&mut row);
+        assert_eq!((row[70],row[71],row[15757+39],row[15757+40]),(1.,0.125,9.,0.));}
+        g.step(61).unwrap();g.step(62).unwrap();g.step(63).unwrap();
+        assert_eq!(g.state.players[i].hand.last().unwrap().0,11054120);
+        assert_eq!(g.state.players[i].graveyard.len(),16);
+        assert_eq!(g.queue.grave_page,None);
+    }
+    #[test]
     fn choice_order_and_shadow_cost() {
         let repo = Repository::open("../data/cards.sqlite3").unwrap();
         let mut g = structured(&repo);
@@ -4436,6 +3638,15 @@ mod tests {
         g.state.players[1 - i].health = 20;
         g.queue(i, 10554120, 999, "fanfare");
         g.resolve(None).unwrap();
+        // Two redraws still leave one discounted card, so the four costs do not match.
+        assert_eq!(g.state.players[1-i].health, 20);
+        assert!(!g.condition(i, 999, &cond));
+        let discounted = g.state.players[i].hand.iter().filter(|h| g.discounts.get(&h.1)==Some(&1)).map(|h| h.1).collect::<Vec<_>>();
+        assert_eq!(discounted.len(), 1);
+        g.discounts.remove(&discounted[0]);
+        assert!(g.condition(i, 999, &cond));
+        g.queue(i, 10554120, 999, "fanfare");
+        g.resolve(None).unwrap();
         assert_eq!(g.state.players[1 - i].health, 12);
         assert_eq!(g.boards[1 - i][0].health, 1);
         assert_eq!(g.state.players[i].hand.len(), 4);
@@ -4444,7 +3655,65 @@ mod tests {
         assert_eq!(g.state.players[1 - i].health, 4);
     }
     #[test]
-    fn redraw_hand_replaces_entities_and_resets_modifiers() {
+    fn overdimension_play_keeps_boost_and_triggers_normal_spellboost() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g = structured(&repo);
+        let i = g.active();
+        g.state.players[i].mana = 10;
+        g.state.players[i].max_mana = 10;
+        g.state.players[i].deck = vec![10001110; 4];
+        g.state.players[i].hand = vec![(10134310, 990),(10134310, 991)];
+        g.boost_in_hand(i, 990, 8);
+        g.boost_in_hand(i, 991, 7);
+        g.apply(i, Action::PlayCard(0)).unwrap();
+        let hand = &g.state.players[i].hand;
+        assert_eq!(hand.len(),5);
+        let eid = hand.iter().find(|h| h.0 == 10134310).unwrap().1;
+        assert_eq!(g.spellboosts[&eid], 7 + 5 + 1);
+        assert_eq!(g.cost(10134310,eid),5);
+    }
+    #[test]
+    fn overdimension_preserves_boost_before_new_five() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g = structured(&repo);
+        let i = g.active();
+        g.state.players[i].deck = vec![10001110; 4];
+        g.state.players[i].hand = vec![(10134310, 991)];
+        g.boost_in_hand(i, 991, 7);
+        // Isolate the five explicit boosts from the normal spell-play trigger.
+        g.queue(i, 10134310, 999, "play");
+        g.resolve(None).unwrap();
+        let hand = &g.state.players[i].hand;
+        assert_eq!(hand.len(), 5);
+        let eid = hand.iter().find(|h| h.0 == 10134310).unwrap().1;
+        assert_eq!(g.spellboosts[&eid], 12);
+    }
+    #[test]
+    fn returned_duplicates_keep_individual_buffs_and_keywords() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g = structured(&repo);
+        let i = g.active();
+        g.state.players[i].deck = vec![90021120];
+        g.state.players[i].hand = vec![(90021120,991),(90021120,992)];
+        g.hand_buffs.insert(991,(2,1));
+        g.hand_keywords.insert(991,vec!["疾驰".into()]);
+        g.hand_keywords.insert(992,vec!["突进".into()]);
+        g.spellboosts.insert(992,7);
+        scripted(&mut g,serde_json::json!({"kind":"return_to_deck","target":"all_own_hand"}));
+        assert!(g.state.players[i].hand.is_empty());
+        g.state.turn += 2;
+        scripted(&mut g,serde_json::json!({"kind":"buff_deck_cards","target":"own_leader","amount":1,"secondary_amount":1,"card_type_filter":"随从"}));
+        for _ in 0..3 { g.draw_for(i); }
+        let mut got=g.state.players[i].hand.iter().map(|&(_,eid)|(
+            g.hand_buffs.get(&eid).copied().unwrap_or_default(),
+            g.hand_keywords.get(&eid).cloned().unwrap_or_default(),
+            g.spellboosts.get(&eid).copied().unwrap_or_default()
+        )).collect::<Vec<_>>();
+        got.sort();
+        assert_eq!(got,vec![((1,1),vec![],0),((1,1),vec!["突进".into()],7),((3,2),vec!["疾驰".into()],0)]);
+    }
+    #[test]
+    fn redraw_hand_replaces_entities_and_retains_modifiers() {
         let repo = Repository::open("../data/cards.sqlite3").unwrap();
         let mut g = structured(&repo);
         let i = g.active();
@@ -4465,6 +3734,8 @@ mod tests {
                 .all(|h| h.1 != 991 && h.1 != 992)
         );
         assert!(!g.discounts.contains_key(&991));
+        let new_id = g.state.players[i].hand.iter().find(|h| h.0 == 10071130).unwrap().1;
+        assert_eq!(g.discounts.get(&new_id), Some(&2));
         assert!(g.state.players[i].deck.is_empty());
     }
     #[test]
@@ -6028,6 +5299,29 @@ mod tests {
         );
     }
     #[test]
+    fn tia_evolution_counts_as_first_buff() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        for sup in [false, true] {
+            for prior in [false, true] {
+                let mut g = structured(&repo);
+                let i = g.active();
+                g.state.players[i].hand.clear();
+                let id = g.summon(i, 10814120).unwrap();
+                if prior {
+                    scripted(&mut g, serde_json::json!({"kind":"buff_unit","target":"all_own_units","amount":1,"secondary_amount":1}));
+                    g.resolve(None).unwrap();
+                }
+                g.evolve_stats(i, id, sup);
+                g.resolve(None).unwrap();
+                assert_eq!(g.state.players[i].hand.len(), 1);
+                assert_eq!(g.state.players[i].hand[0].0, 90014110);
+                scripted(&mut g, serde_json::json!({"kind":"buff_unit","target":"all_own_units","amount":1,"secondary_amount":1}));
+                g.resolve(None).unwrap();
+                assert_eq!(g.state.players[i].hand.len(), 1);
+            }
+        }
+    }
+    #[test]
     fn first_buff_resets_each_turn_and_unlimited_healing_does_not_wait() {
         let repo = Repository::open("../data/cards.sqlite3").unwrap();
         let mut g = structured(&repo);
@@ -6164,6 +5458,79 @@ mod tests {
         assert_eq!(g.boards[i][0].countdown, Some(3));
     }
     #[test]
+    fn dustdays_to_loflad_preserves_real_crest_buff() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        for sup in [false, true] {
+            let mut g = structured(&repo);
+            let i = g.active();
+            let j = 1 - i;
+            g.state.players[i].deck = vec![90021120; 7];
+            g.played[i] = 3; // Controller combo threshold for the end-of-turn crest.
+            let dust = g.summon(i, 10714110).unwrap();
+            g.queue(i, 10714110, dust, "evolve");
+            g.resolve(None).unwrap();
+            g.emblem_timing(i, "turn_end").unwrap();
+            let original = g.deck_changes[i].clone();
+            assert_eq!(original, vec![(0, 1); 7]);
+            let wolf = g.summon(j, 10514110).unwrap();
+            g.boards[j][0].evolved = true;
+            g.boards[j][0].super_evolved = sup;
+            g.queue(j, 10514110, wolf, "evolve");
+            g.resolve(None).unwrap();
+            assert_eq!(g.state.players[j].hand.len(), 6);
+            assert_eq!(g.state.players[i].deck, vec![90021120; 7]);
+            assert_eq!(g.deck_changes[i], original);
+            for &(card, eid) in &g.state.players[j].hand {
+                assert_eq!(g.hand_stats(repo.get(card).unwrap(), eid), (Some(3), Some(3)));
+                assert_eq!(g.cost(card, eid), (repo.get(card).unwrap().cost-i64::from(sup)).max(0));
+            }
+            g.draw_for(i);
+            let &(card, eid) = g.state.players[i].hand.last().unwrap();
+            assert_eq!(g.hand_stats(repo.get(card).unwrap(), eid), (Some(3), Some(3)));
+        }
+    }
+    #[test]
+    fn copy_duplicate_cards_keeps_distinct_deck_modifiers() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g=structured(&repo);
+        let i=g.active();
+        g.state.players[i].hand.clear();
+        g.state.players[1-i].deck=vec![90021120; 2];
+        g.deck_changes[1-i]=vec![(0,1),(1,3)];
+        g.queue(i,10514110,100,"evolve");
+        g.resolve(None).unwrap();
+        let mut changes=g.state.players[i].hand.iter().map(|&(_,id)|
+            (g.discounts.get(&id).copied().unwrap_or(0),g.hand_buffs[&id].0)
+        ).collect::<Vec<_>>();
+        changes.sort();
+        assert_eq!(changes,g.deck_changes[1-i]);
+        assert_eq!(g.state.players[1-i].deck.len(),2);
+    }
+    #[test]
+    fn enemy_hand_copy_stacks_discount_and_keeps_effects() {
+        let repo=Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g=structured(&repo);
+        let i=g.active();
+        g.state.players[i].hand.clear();
+        g.state.players[1-i].hand=vec![(10032120,801)];
+        g.discounts.insert(801,2);
+        g.hand_buffs.insert(801,(3,2));
+        g.boost_in_hand(1-i,801,4);
+        g.granted_immunity.insert(801);
+        let op=Op::parse(&serde_json::json!({"kind":"copy_to_hand","target":"random_enemy_hand","amount":1,"mode":"subtract"})).unwrap();
+        g.perform(i,&op,&[801]);
+        let fresh=g.state.players[i].hand[0].1;
+        assert_eq!(g.discounts[&fresh],3);
+        assert_eq!(g.discounts[&801],2);
+        assert_eq!(g.hand_buffs[&fresh],(3,2));
+        assert_eq!(g.spellboosts[&fresh],4);
+        assert_eq!(g.cost(10032120, fresh), g.cost(10032120, 801) - 1);
+        g.boost_in_hand(i, fresh, 1);
+        assert_eq!(g.spellboosts[&fresh], 5);
+        assert_eq!(g.spellboosts[&801], 4);
+        assert!(g.granted_immunity.contains(&fresh));
+    }
+    #[test]
     fn loflad_copies_enemy_deck_and_only_discounts_with_super_evolution() {
         let repo = Repository::open("../data/cards.sqlite3").unwrap();
         for sup in [false, true] {
@@ -6174,13 +5541,17 @@ mod tests {
             g.boards[i][0].super_evolved = sup;
             g.state.players[i].hand = vec![(90021120, 881), (10001110, 882)];
             g.state.players[1 - i].deck = vec![90074140, 90031120];
+            g.deck_changes[1-i] = vec![(2, 3), (0, 1)];
             g.queue(i, 10514110, source, "evolve");
             g.resolve(None).unwrap();
             assert_eq!(g.state.players[1 - i].deck, [90074140, 90031120]);
             assert_eq!(g.state.players[i].hand.len(), 2);
             for &(card, id) in &g.state.players[i].hand {
                 assert!([90074140, 90031120].contains(&card));
-                assert_eq!(g.discounts.get(&id).copied().unwrap_or(0), i64::from(sup));
+                let (cost, buff) = if card == 90074140 { (2, 3) } else { (0, 1) };
+                assert_eq!(g.hand_buffs.get(&id), Some(&(buff, buff)));
+                assert_eq!(g.deck_changes[1-i], [(2, 3), (0, 1)]);
+                assert_eq!(g.discounts.get(&id).copied().unwrap_or(0), cost + i64::from(sup));
             }
         }
     }
@@ -6307,6 +5678,31 @@ mod tests {
         assert!(g.boards[1 - i].is_empty());
     }
     #[test]
+    fn moel_selects_before_world_countdown() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        for count in [1, 5] {
+            let mut g = structured(&repo);
+            let i = g.active();
+            g.summon(i, 10503210).unwrap();
+            g.boards[i][0].countdown = Some(count);
+            g.state.players[i].mana = 3;
+            g.state.players[i].hand = (801..805).map(|e| (10001110, e)).collect();
+            g.state.players[i].deck = vec![90021120; 8];
+            g.play(i, repo.get(10811130).unwrap(), 800, false);
+            g.resolve(None).unwrap();
+            assert_eq!(g.state.players[i].hand.len(), 4);
+            assert_eq!(g.queue.options.len(), 4);
+            assert_eq!(g.boards[i][0].countdown, Some(count));
+            g.resolve(Some(0)).unwrap();
+            assert_eq!(g.state.players[i].hand.len(), if count == 1 { 6 } else { 4 });
+            if count == 1 {
+                assert!(g.boards[i].iter().all(|u| u.card_id != 10503210));
+            } else {
+                assert_eq!(g.boards[i][0].countdown, Some(4));
+            }
+        }
+    }
+    #[test]
     fn world_waits_for_amulet_choice_and_boosts_last_words_draws() {
         let repo = Repository::open("../data/cards.sqlite3").unwrap();
         let mut g = structured(&repo);
@@ -6396,6 +5792,69 @@ mod tests {
             g.resolve(None).unwrap();
             assert_eq!(g.boards[i].last().unwrap().bane, first);
         }
+    }
+    #[test]
+    fn shakudo_burst_only_survives_the_same_resolution() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let base = structured(&repo);
+        for sup in [false, true] {
+            let mut paths = [false; 4];
+            for seed in 1..100 {
+                let mut g = base.clone();
+                let i = g.active();
+                let src = g.summon(i, 10554120).unwrap();
+                g.state.players[i].turns_started = 8;
+                g.state.players[i].super_evolution_points = 2;
+                g.state.players[i].deck = vec![90021120];
+                g.state.players[i].hand = vec![(10404110, 991)];
+                g.burst_bonus.insert(991, 3);
+                g.hand_buffs.insert(991, (2, 2));
+                g.state.rng = crate::rng::Random::new(seed);
+                let mut rng = g.state.rng.clone();
+                let first = rng.randbelow(2) == 1;
+                let second = rng.randbelow(2) == 1;
+                paths[2 * first as usize + second as usize] = true;
+                if sup {
+                    g.apply(i, Action::SuperEvolve(src)).unwrap();
+                } else {
+                    g.queue(i, 10554120, src, "fanfare");
+                    g.resolve(None).unwrap();
+                }
+                let retained = first == second;
+                assert_eq!(g.state.players[i].hand[0].0 == 10404110, retained);
+                g.draw_for(i);
+                let eid = g.state.players[i].hand.iter().find(|h| h.0 == 10404110).unwrap().1;
+                assert_eq!(g.hand_buffs[&eid], (2,2));
+                let expected = if retained { 3 + u32::from(sup) } else { 0 };
+                assert_eq!(g.burst_bonus.get(&eid).copied().unwrap_or_default(), expected,
+                    "sup={sup} first={first} second={second}");
+                if paths.iter().all(|v| *v) { break; }
+            }
+            assert_eq!(paths,[true;4]);
+        }
+    }
+    #[test]
+    fn burst_expires_between_independent_redraws_in_one_queue() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g = structured(&repo);
+        let i = g.active();
+        // First trigger draws the other copy. Second trigger draws the original.
+        let seed = (1..100).find(|&seed| {
+            let mut rng = crate::rng::Random::new(seed);
+            rng.randbelow(2) == 0 && rng.randbelow(2) == 0
+        }).unwrap();
+        g.state.rng = crate::rng::Random::new(seed);
+        g.state.players[i].deck = vec![10404110];
+        g.state.players[i].hand = vec![(10404110, 991)];
+        g.burst_bonus.insert(991, 3);
+        g.hand_buffs.insert(991, (2, 2));
+        g.queue(i, 10932120, 800, "fanfare");
+        g.queue(i, 10932120, 801, "fanfare");
+        g.resolve(None).unwrap();
+        let eid = g.state.players[i].hand[0].1;
+        assert_eq!(g.hand_buffs[&eid], (2, 2));
+        assert!(!g.burst_bonus.contains_key(&eid));
+        assert!(g.queue.pending_burst.is_empty());
     }
     #[test]
     fn burst_bonus_applies_to_all_eligible_copies_in_hand() {
@@ -6596,16 +6055,29 @@ mod tests {
     #[test]
     fn orca_draws_only_namesake_in_overflow() {
         let repo = Repository::open("../data/cards.sqlite3").unwrap();
-        for mana in [6, 7] {
-            let mut g = structured(&repo);
+        let base = structured(&repo);
+        let (call, other) = (10241310, 10132310);
+        for (mana, deck, drawn, remaining) in [
+            (6, vec![call, other], vec![], vec![call, other]),
+            (7, vec![other, call], vec![call], vec![other]),
+            (7, vec![call, other], vec![call], vec![other]),
+            (7, vec![other, call, call], vec![call], vec![other, call]),
+            (7, vec![other], vec![], vec![other]),
+            (7, vec![], vec![], vec![]),
+        ] {
+            let mut g = base.clone();
             let i = g.active();
             g.state.players[i].max_mana = mana;
-            g.state.players[i].deck = vec![10241310, 90021120];
-            g.queue(i, 10241310, 700, "play");
+            g.state.players[i].deck = deck;
+            let start = g.state.players[i].hand.len();
+            g.queue(i, call, 700, "play");
             g.resolve(None).unwrap();
+            assert_eq!(g.boards[i].len(), 1);
             assert_eq!(g.boards[i][0].card_id, 90041130);
-            assert_eq!(g.state.players[i].deck.len(), if mana == 7 { 1 } else { 2 });
-            assert_eq!(g.state.players[i].deck.last(), Some(&90021120));
+            let player = &g.state.players[i];
+            let added: Vec<_> = player.hand[start..].iter().map(|c| c.0).collect();
+            assert_eq!(added, drawn);
+            assert_eq!(player.deck, remaining);
         }
     }
     #[test]
@@ -7796,8 +7268,8 @@ mod tests {
         let id = 11064120;
         let src = g.summon(i, id).unwrap();
         assert!(g.programs[&id].no_attack);
-        g.board_banished(1 - i, 10863210, true);
-        g.board_banished(i, 90021120, false);
+        g.board_banished(1 - i, &g.fresh_unit(10863210, 800));
+        g.board_banished(i, &g.fresh_unit(90021120, 801));
         g.resolve(None).unwrap();
         assert_eq!(g.boards[i].len(), 1);
         let old = g.summon(1 - i, 90021120).unwrap();
@@ -8375,11 +7847,15 @@ mod tests {
         let i = g.active();
         g.state.players[i].health = 5;
         g.faiths[i].insert("eld_crystals".into(), (700, 9, 0));
+        #[cfg(feature="four-l")]
+        {g.queue.events_l=Some(vec![]);}
         g.queue(i, 90034330, 701, "play");
         g.resolve(None).unwrap();
         let u = &g.boards[i][0];
         let buff = u.attack - repo.get(10631110).unwrap().attack.unwrap();
         assert_eq!(g.faiths[i]["eld_crystals"].1, 10);
+        #[cfg(feature="four-l")]
+        assert!(g.queue.events_l.as_ref().unwrap().iter().any(|evt|evt.kind==71 && evt.value==10));
         assert_eq!(
             buff + i64::from(g.state.players[i].health - 5 + 20 - g.state.players[1 - i].health),
             10

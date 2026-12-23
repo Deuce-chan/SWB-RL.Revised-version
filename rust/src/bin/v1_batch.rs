@@ -30,7 +30,7 @@ struct Args {
 }
 const IDLE: u8 = 254;
 const RESET: u8 = 255;
-const BYTES: usize = 4 + ACTION_SIZE + 4 * OBS_SIZE;
+const BYTES: usize = 4 + ACTION_SIZE + 4 * (OBS_SIZE + 99);
 struct Lane<'a> {
     env: Environment<'a>,
     seed: u64,
@@ -50,7 +50,7 @@ impl<'a> Lane<'a> {
     fn advance(&mut self, cmd: u8, pool: &Pool<'a>, stride: u64) -> Result<(), String> {
         match (self.status(), cmd) {
             (0, action) if usize::from(action) < ACTION_SIZE => {
-                self.env.step(cmd as usize)?;
+                self.env.step_v1(cmd as usize)?;
             }
             (1..=3, IDLE) => {}
             (1..=3, RESET) => {
@@ -61,7 +61,12 @@ impl<'a> Lane<'a> {
         }
         Ok(())
     }
-    fn emit(&self, buf: &mut Vec<u8>, obs: &[f64]) -> Result<(), String> {
+    fn emit(
+        &self,
+        buf: &mut Vec<u8>,
+        obs: &[f64],
+        vocab: &std::collections::BTreeMap<i64, u16>,
+    ) -> Result<(), String> {
         let game = self.env.game();
         let status = self.status();
         let start = buf.len();
@@ -75,7 +80,7 @@ impl<'a> Lane<'a> {
             return Err("V1 shape mismatch".into());
         }
         buf.extend([seat as u8, 0, 0, 0]);
-        let mask = game.checked_mask()?;
+        let mask = game.v1_mask()?;
         buf.extend(mask);
         // Fixed bounds and independent casts allow LLVM to vectorize the conversion.
         let mut values = [[0u8; 4]; OBS_SIZE];
@@ -83,6 +88,9 @@ impl<'a> Lane<'a> {
             *out = (*x as f32).to_le_bytes();
         }
         buf.extend_from_slice(values.as_flattened());
+        for token in game.v1_identity(vocab) {
+            buf.extend_from_slice(&token.to_le_bytes());
+        }
         Ok(())
     }
 }
@@ -95,6 +103,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .checked_add(args.games as u64 - 1)
         .ok_or("seed overflow")?;
     let repo = Repository::open("data/cards.sqlite3")?;
+    let mut vocab = std::collections::BTreeMap::new();
+    for id in repo.card_ids() {
+        vocab.insert(id, 0u16);
+    }
+    for (index, token) in vocab.values_mut().enumerate() {
+        *token = u16::try_from(index + 1)?;
+    }
+    let vocab = &vocab;
     let decks = args
         .decks
         .map(std::fs::read)
@@ -141,7 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     .map(|l| l.env.game())
                             });
                             for (lane, obs) in group.iter().zip(tile.active_rows(games)) {
-                                lane.emit(&mut bytes, obs)?;
+                                lane.emit(&mut bytes, obs, vocab)?;
                             }
                         }
                         if output.send(Ok((bytes, actions))).is_err() {
@@ -166,7 +182,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut commands = vec![0; games];
         let mut frame = Vec::with_capacity(games * BYTES);
         let mut buffers = Vec::with_capacity(workers);
-        output.write_all(b"SWB1")?;
+        output.write_all(b"SWB2")?;
         loop {
             frame.clear();
             for (_, _, recv) in &shards {

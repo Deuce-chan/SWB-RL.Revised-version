@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 
 from swb.db.repository import CardDefinition
-from swb.engine.card_rules import CardRule, RuleBook, Trigger
+from swb.engine.card_rules import CardPassive, CardRule, RuleBook, Trigger
 from swb.engine.commands import Choose, EndTurn, PlayCard
 from swb.engine.effects import EffectKind, EffectOperation, TargetKind
 from swb.engine.environment import ShadowverseEnv
@@ -43,13 +43,13 @@ def _resolver(defs):
 def _fanfare_rule(cid, *ops):
     return CardRule(card_id=cid, trigger=Trigger.FANFARE, operations=ops)
 
-def _engine(*rules, defs=None, seed=42):
+def _engine(*rules, defs=None, seed=42, passives=()):
     d = dict(defs) if defs else {}
     return GameEngine(
         deck_a=[_card(i) for i in range(1000, 1040)],
         deck_b=[_card(i) for i in range(2000, 2040)],
         class_a=1, class_b=1, seed=seed,
-        rulebook=RuleBook(tuple(rules)),
+        rulebook=RuleBook(tuple(rules), passives=passives),
         card_resolver=_resolver(d),
     )
 
@@ -456,6 +456,7 @@ class AccelerateTests(unittest.TestCase):
         )
         self.engine = _engine(
             _sr(999802),
+            passives=(CardPassive(990, "spellboost_cost_reduction", 1),),
             defs={999802: _card(999802, cost=5, card_type="\u968f\u4ece")},
         )
         self.engine.reset(seed=42)
@@ -499,7 +500,7 @@ class AccelerateTests(unittest.TestCase):
         self.engine.players[0].hand_entity_ids.append(990099)
         self.engine.apply(PlayCard(0, 0, "accelerate_2"))
         boosted = [e for e in self.engine.event_history if e.type == EventType.SPELLBOOSTED]
-        self.assertTrue(len(boosted) > 0)
+        self.assertEqual([e.source_id for e in boosted], [shc.entity_id])
 
     def test_accelerate_no_follower_summoned_event(self):
         self.engine.apply(PlayCard(0, 0, "accelerate_2"))

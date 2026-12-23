@@ -176,7 +176,7 @@ class RealListenerEvolutionExistingTests(unittest.TestCase):
         engine = self.fresh(seed=31)
         tracked = _put_hand(
             engine,
-            _card(50, card_type="法术", attack=None, life=None),
+            self.repository.get(10232310),
         )
         enemy = _put_unit(engine, 1, _card(51, life=6))
         source = _play(engine, self.repository, 10132110)

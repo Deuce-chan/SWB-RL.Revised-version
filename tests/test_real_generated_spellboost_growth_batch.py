@@ -103,10 +103,10 @@ class RealGeneratedSpellboostGrowthTests(unittest.TestCase):
         source = _play(engine, self.repository, 10814120)
         _enable_evolution(engine)
         engine.apply(Evolve(0, source.entity_id))
-        self.assertEqual(self._eve_count(engine), 0)
+        self.assertEqual(self._eve_count(engine), 1)
 
         _buff_self(engine, source, -1, 0)
-        self.assertEqual(self._eve_count(engine), 0)
+        self.assertEqual(self._eve_count(engine), 1)
         _buff_self(engine, source, 0, 1)
         _buff_self(engine, source, 1, 0)
         self.assertEqual(self._eve_count(engine), 1)
@@ -163,7 +163,7 @@ class RealGeneratedSpellboostGrowthTests(unittest.TestCase):
         engine.players[0].mana = 10
         engine.apply(PlayCard(0, 0))
         self.assertEqual(homework.card_id, 90033310)
-        self.assertEqual(homework.spellboost_count, 1)
+        self.assertEqual(homework.spellboost_count, 0)  # Transformed spell no longer consumes boosts.
 
     def test_homework_and_grown_spell_resolve_draw_and_empty_enemy_paths(self):
         homework_game = self.fresh(seed=17)
@@ -198,7 +198,7 @@ class RealGeneratedSpellboostGrowthTests(unittest.TestCase):
         self.assertTrue(all(unit.has_keyword("突进") for unit in onions))
         tracked = _put_hand(
             engine,
-            _card(998903, card_type="法术", attack=None, life=None),
+            self.repository.get(10232310),
         )
         enemy = _put_unit(engine, 1, _card(998904, attack=0, life=5))
         engine.apply(Attack(0, onions[0].entity_id, enemy.entity_id))

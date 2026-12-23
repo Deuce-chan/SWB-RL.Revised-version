@@ -278,8 +278,8 @@ class RealExistingPrimitivesFollowupTests(unittest.TestCase):
         source.can_attack = True
         target = _put_unit(clash, 1, _card(99260, attack=0, life=10))
         hand_cards = [
-            _put_hand(clash, _card(99261)),
-            _put_hand(clash, _card(99262, card_type="法术", attack=None, life=None)),
+            _put_hand(clash, self.repository.get(10532120)),
+            _put_hand(clash, self.repository.get(10232310)),
         ]
         clash.apply(Attack(0, source.entity_id, target.entity_id))
         self.assertEqual([card.spellboost_count for card in hand_cards], [1, 1])
@@ -302,8 +302,8 @@ class RealExistingPrimitivesFollowupTests(unittest.TestCase):
 
     def test_aftertaste_poet_reduces_cost_draws_and_spellboosts_on_last_words(self):
         engine = self.fresh(seed=43)
-        engine.players[0].deck = [_card(99280)]
-        kept = _put_hand(engine, _card(99281))
+        engine.players[0].deck = [self.repository.get(10132120)]
+        kept = _put_hand(engine, self.repository.get(10032120))
         poet = _put_hand(engine, self.repository.get(10532120))
         engine._ensure_entity_ids()
         poet.apply_spellboost(2)

@@ -320,6 +320,18 @@ class RealZoneOutputCopyTests(unittest.TestCase):
         self.assertEqual([card.card_id for card in empty.players[0].hand], [991053])
         self.assertEqual(empty.random.getstate(), rng_before)
 
+    def test_heroism_keeps_existing_boosts_then_applies_discount_and_spell_boost(self):
+        engine = self.fresh(seed=115)
+        original = _put_hand_for(engine, 1, self.repository.get(10532120))
+        engine._ensure_entity_ids()
+        original.apply_spellboost(1)
+        _play_spell(engine, self.repository, 10802310)
+        copied = next(c for c in engine.players[0].hand if c.card_id == original.card_id)
+        self.assertNotEqual(copied.entity_id, original.entity_id)
+        self.assertEqual((original.spellboost_count, copied.spellboost_count), (1, 2))
+        self.assertEqual(copied.current_cost, original.definition.cost - 3)
+        self.assertEqual(original.current_cost, original.definition.cost - 1)
+
     def test_heroism_copy_identity_is_hidden_from_opponent_observation(self):
         deck = [
             _card(993000 + index, class_id=0, class_name="中立")
@@ -396,13 +408,14 @@ class RealZoneOutputCopyTests(unittest.TestCase):
         self.assertFalse(engine.players[0].hand)
         self.assertIsNone(engine.state.pending_choice)
 
-    def test_temptation_summons_unevolved_base_copy_after_banish(self):
+    def test_temptation_keeps_evolution_and_damage_after_banish(self):
         engine = self.fresh(seed=53)
-        definition = _card(991080, attack=3, life=7)
+        definition = _card(991080, attack=5, life=5)
         target = _put_unit(engine, 1, definition)
-        target.evolved = True
-        target.attack = 9
-        target.health = 4
+        engine._apply_evolution_state(
+            target, 1, super_evolve=False, cause="effect", trigger_abilities=False,
+        )
+        target.health -= 4
         event_start = len(engine.event_history)
 
         _play_spell(engine, self.repository, 10652310)
@@ -410,8 +423,10 @@ class RealZoneOutputCopyTests(unittest.TestCase):
 
         copy = engine.players[0].board[0]
         self.assertEqual(copy.definition.card_id, definition.card_id)
-        self.assertEqual((copy.attack, copy.health), (3, 7))
-        self.assertFalse(copy.evolved)
+        self.assertEqual((copy.attack, copy.health, copy.max_health), (7, 3, 7))
+        self.assertTrue(copy.evolved)
+        self.assertNotEqual(copy.entity_id, target.entity_id)
+        self.assertFalse(copy.can_attack)
         self.assertIs(copy.origin, CardOrigin.GENERATED)
         ordered = [event.type for event in engine.event_history[event_start:]]
         self.assertLess(

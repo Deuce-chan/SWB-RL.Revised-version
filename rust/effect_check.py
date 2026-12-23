@@ -3,157 +3,12 @@ import json
 import random
 import subprocess
 import sys
-from battles import check, BIN, CardRepository, GameEngine
-engine=GameEngine
+from battles import check, BIN, CardRepository
 
 db="data/cards.sqlite3"
 cards={c.card_id:c for c in CardRepository(db).all_cards()}
-# Explicit opt-in reference inputs. Keep the unmodified Python replay available.
-if "--jp" in sys.argv:
-    from dataclasses import replace
-    from battles import RULES
-    from swb.engine.card_rules import Trigger
-    # オルカの呼び声 draws another copy by name; the Python loader loses deck_card_id_filter.
-    key=(10241310,Trigger.PLAY)
-    summon,draw=RULES._rules[key]
-    assert draw.kind.value=="draw_filtered" and draw.deck_filter.card_id is None
-    RULES._rules[key]=(summon,replace(draw,deck_filter=replace(draw.deck_filter,card_id=10241310)))
-    # 尽小花・イマリ explicitly draws a spell. The Python loader drops the nested filter.
-    key=(10574120,Trigger.FANFARE)
-    discard,draw=RULES._rules[key]
-    assert draw.kind.value=="draw_filtered" and draw.deck_filter.card_type is None
-    RULES._rules[key]=(discard,replace(draw,deck_filter=replace(draw.deck_filter,card_type="法术")))
-    card=cards[10434110]
-    cards[10434110]=replace(card,keywords=card.keywords-{"屏障"},
-        ability_keywords=frozenset(k for k in card.ability_keywords if k.value!="屏障"))
-    # イステンデッドVSマルチルゲート mentions Last Words in its crest,
-    # but has no printed Last Words of its own. Granted abilities remain valid.
-    # 光の理・ル・オー references Storm on the attacker, not itself.
-    card=cards[10474110]
-    cards[10474110]=replace(card,keywords=card.keywords-{"疾驰"},
-        ability_keywords=frozenset(k for k in card.ability_keywords if k.value!="疾驰"))
-    card=cards[10954110]
-    cards[10954110]=replace(card,keywords=card.keywords-{"谢幕曲"},
-        ability_keywords=frozenset(k for k in card.ability_keywords if k.value!="谢幕曲"))
-    card=cards[10851110]
-    cards[10851110]=replace(card,keywords=card.keywords-{"守护"},
-        ability_keywords=frozenset(k for k in card.ability_keywords if k.value!="守护"))
-    for trigger in (Trigger.FANFARE,Trigger.EVOLVE):
-        key=(10912120,trigger)
-        op,=RULES._rules[key]
-        assert op.kind.value=="copy_to_hand" and op.amount==1 and op.mode.value=="add"
-        RULES._rules[key]=(replace(op,amount=0),)
-    # Neither Japanese card specifies an expiry for its Earth Rite cost reduction.
-    for cid in (10731310,10733310):
-        listener,=RULES.listeners_for(cid)
-        op,=listener.operations
-        assert listener.event.value=="earth_rite_activated" and op.kind.value=="change_cost"
-        assert op.amount==-1 and op.duration.value=="until_end_of_turn"
-        RULES._listener_defs[cid]=(replace(listener,operations=(replace(op,duration=type(op.duration).PERMANENT),)),)
-    # バベロンシティ explicitly discards the chosen hand card before raising countdown.
-    key=(10703210,Trigger.ACTIVATE)
-    select,discard,extend=RULES._rules[key]
-    assert select.target.value=="own_hand" and select.target_key==discard.target_key
-    assert discard.kind.value=="discard" and extend.kind.value=="increase_countdown"
-    RULES._rules[key]=(replace(discard,target=select.target,target_key=None),extend)
-    key=(10032110,Trigger.SUPER_EVOLVE)
-    evolve,buff=RULES._rules[key]
-    assert evolve.kind.value=="evolve_unit" and evolve.target_key==buff.target_key
-    select=replace(evolve,kind=type(evolve.kind).SELECT_TARGETS)
-    follow=replace(evolve,target=type(evolve.target).PREVIOUS_TARGET)
-    RULES._rules[key]=(select,follow,buff)
-
-    # 最凶の収容 heals on play, below the printed separator.
-    listener,=RULES.listeners_for(11073310)
-    summon,heal=listener.operations
-    assert heal.kind.value=="heal_leader" and heal.amount==2
-    RULES._listener_defs[11073310]=(replace(listener,operations=(summon,)),)
-    key=(11073310,Trigger.PLAY)
-    RULES._rules[key]=(heal,*RULES._rules[key])
-    # Crystallized followers count as amulets for both selection and board counts.
-    from swb.engine import conditions
-    from swb.engine.state import Amulet
-    from copy import copy
-    original_board_count=conditions._matching_board_count
-    def board_type_count(board,cond):
-        adjusted=[]
-        for unit in board:
-            if isinstance(unit,Amulet) and unit.definition.card_type!="护符":
-                unit=copy(unit)
-                unit.definition=replace(unit.definition,card_type="护符")
-            adjusted.append(unit)
-        return original_board_count(adjusted,cond)
-    conditions._matching_board_count=board_type_count
-    class JapaneseEngine(GameEngine):
-        def _execute_change_deck_cost(self, effect, frame):
-            if frame.source_card_id != 10334120:
-                return super()._execute_change_deck_cost(effect, frame)
-            # Raio stops at zero before later increases from 絶尽の偽証.
-            deck = self.players[frame.controller].deck
-            before = [c.cost for c in deck]
-            super()._execute_change_deck_cost(effect, frame)
-            for card, cost in zip(deck, before, strict=True):
-                if cost < effect.amount and getattr(card, "definition", card).card_type == "随从":
-                    card.cost_modifiers[-1] = replace(card.cost_modifiers[-1], amount=cost)
-
-        def __init__(self, *args, **kwargs):
-            # Generated cards must use the same printed definitions as initial decks.
-            resolver=kwargs["card_resolver"]
-            kwargs["card_resolver"]=lambda cid: cards[cid] if cid in (10434110,10851110,10954110,10474110) else resolver(cid)
-            super().__init__(*args, **kwargs)
-        # Japanese ruling: keep the modifiers of the exact deck entry removed,
-        # before the summoning spell applies any additional board buff.
-        def _execute_summon_from_deck(self, effect, frame):
-            player = self.players[frame.controller]
-            before = tuple(player.deck)
-            old = getattr(self, "_direct_deck_entries", ())
-            self._direct_deck_entries = before
-            try:
-                return super()._execute_summon_from_deck(effect, frame)
-            finally:
-                self._direct_deck_entries = old
-
-        def _summon_follower_to_board(self, player_index, definition, **kwargs):
-            unit = super()._summon_follower_to_board(player_index, definition, **kwargs)
-            if unit is not None and kwargs.get("summon_cause") == "deck_summon":
-                remaining = {id(entry) for entry in self.players[player_index].deck}
-                for entry in self._direct_deck_entries:
-                    if entry.card_id == definition.card_id and id(entry) not in remaining:
-                        for modifier in getattr(entry, "stat_modifiers", ()):
-                            unit.add_stat_modifier(modifier)
-                        break
-            return unit
-        def _bound_target_snapshot(self,target_id):
-            from swb.engine.state import Amulet
-            snapshot=super()._bound_target_snapshot(target_id)
-            if isinstance(self._find_board_entity(target_id),Amulet):
-                return replace(snapshot,card_type="护符")
-            return snapshot
-        def _execute_remove_all_emblems(self, frame, target_id):
-            # アルビオンバハムート banishes crests without activating Last Words.
-            from swb.engine.resolution import _leader_index_from_target_id
-            side=_leader_index_from_target_id(target_id)
-            for crest in tuple(self.players[side].emblems):
-                self._remove_emblem_instance(side,crest,removal_cause="effect")
-        def _resume_suspended_action(self):
-            super()._resume_suspended_action()
-            if self.state.death_queue and not self.state.pending_choice and not self.terminated:
-                self._stabilize()
-        def _execute_keyword_change(self, effect, frame, target_id, *, add):
-            # Removing ward on evolution does not cancel the right to attack followers.
-            source=next((u for u in self.players[frame.controller].board
-                         if u.entity_id==frame.source_entity_id and u.definition.card_id==10544110),None)
-            preserve=not add and source is not None and source.evolved and source.can_attack
-            if preserve:
-                rush=source.rush_only
-            super()._execute_keyword_change(effect,frame,target_id,add=add)
-            if preserve:
-                source.can_attack=True
-                source.rush_only=rush
-    print("10663210, 10761110: use board type for crystals")
-    engine=JapaneseEngine
-    print("JP reference: 10334120 floor at zero before increases; 10474110 no Storm; 10241310 draw same name; 10954110 has no printed Last Words; use corrected generated definitions; preserve deck buffs on direct summons; 10804110 banish crests without Last Words; 10574120 draw a spell; 10434110 barrier only on other followers; 10544110 preserve attack permission, 10851110 no ward, 10912120 unchanged cost; 10731310 and 10733310 persistent discount; 10703210 discard selected card; 10032110 allow evolved golems; 11073310 heal on play; finish pending destruction before next action",flush=True)
-    sys.argv.remove("--jp")
+if not __debug__:
+    raise RuntimeError("Run with assertions enabled")
 catalog=json.loads(subprocess.check_output([BIN/"swb",db,"rules"]))
 pool=catalog["enabled"]
 compiled=set(catalog["compiled"])
@@ -229,7 +84,7 @@ for flag in tuple(sys.argv[1:]):
             actual=set()
             seen=set()
             try:
-                count=check(seed,structured=True,custom=([cl,cl],decks),engine=engine,
+                count=check(seed,structured=True,custom=([cl,cl],decks),
                             played=seen,triggers=actual,db=test_db)
             except (AssertionError,subprocess.CalledProcessError) as exc:
                 print(group,seed,type(exc).__name__,str(exc)[:240],flush=True)
@@ -246,7 +101,7 @@ if "--super-fixture" in sys.argv:
     sys.argv.remove("--super-fixture")
     # Deliberately repeated test deck, never used by training or official deck validation.
     fixture=[[cards[10821110]]*40 for _ in range(2)]
-    count=check(0,engine=engine,structured=True,custom=([2,2],fixture),played=played,triggers=triggers)
+    count=check(0,structured=True,custom=([2,2],fixture),played=played,triggers=triggers)
     assert "10821110:super_evolve" in triggers
     print(f"extra fixture seed=0 card=10821110 super_evolve frames={count}")
     total+=count
@@ -337,7 +192,7 @@ if "--effect-fixtures" in sys.argv:
         if target=="10022120:super_evolve":
             fixture=[[cards[10021130]]*37+[cards[10022120]]*3 for _ in range(2)]
         fixture_seed={"10022120:super_evolve":5,"10534110:super_evolve":1,"10744120:super_evolve":4,"10824120:super_evolve":2}.get(target,0)
-        count=check(fixture_seed,engine=engine,structured=True,custom=([cl,cl],fixture),played=played,triggers=actual)
+        count=check(fixture_seed,structured=True,custom=([cl,cl],fixture),played=played,triggers=actual)
         assert target in actual,(target,actual)
         triggers.update(actual)
         print(f"fixture seed={fixture_seed} trigger={target} frames={count}")
@@ -351,7 +206,7 @@ for seed in range(int(sys.argv[1]) if len(sys.argv)>1 else 49):
         rng.shuffle(group)
         decks.append((group*40)[:40])
     try:
-        total+=check(seed,engine=engine,structured=True,custom=(classes,decks),played=played,triggers=triggers)
+        total+=check(seed,structured=True,custom=(classes,decks),played=played,triggers=triggers)
     except Exception as e:
         print(seed,type(e).__name__,str(e)[:230],flush=True)
         failed+=1

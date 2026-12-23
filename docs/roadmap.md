@@ -1,5 +1,21 @@
 # SWB Engine Roadmap
 
+## Native Rust checks
+
+The [cross-engine replay check](../rust/NATIVE_CHECKS.ja.md) runs the production Python engine on the same 920 inputs as the native checker. The current reference includes 392 ordinary seeds and 92,863 frames in total. Run `python rust/parity_check.py --workers 8` after building the native release. The checker verifies the native response digest before comparing state, actions, observations and rewards. It never replaces Python rules during a replay.
+
+The Python engine now separates effect dispatch, ability changes, zone changes, invariant checks and state fingerprints into `swb/engine/resolution_*.py`. Rust effect handlers live under `rust/src/opening/battle/effects/`. Keep source files in LF format. Historical replay inputs and their expected digests remain byte-exact.
+
+The [Rust V1 CUDA guide](../rust/V1_TRAINING.ja.md) covers SWB2 observations, dedicated fusion actions, compatible checkpoints and evaluation against random or saved opponents. The worker appends 35 card tokens and 64 option features to the original 304 values. Only completed games train the policy. Saved states include the Rust source and worker fingerprint. Four L has its own input and checkpoint format.
+
+For simultaneous lethal damage, the non-active player wins even when the resolving crest belongs to the other player. The regression covers both seats, turn boundaries and single lethal damage.
+
+Both engines test “オルカの呼び声” with and without Overflow. Python now applies the existing `deck_card_id_filter` for filtered draws. When no copy remains, the Orca still enters play and the deck stays unchanged.
+
+The [Four L performance report](../rust/four_l/PERFORMANCE.ja.md) covers the current hybrid setup. Rust prepares independent games and computes V1 advantages. PyTorch and CUDA run the neural networks. Four L uses deterministic training by default and keeps its checkpoints separate from older runs. The previous Python and LibTorch removal plan is archived.
+
+[Native verification instructions](../rust/NATIVE_CHECKS.ja.md) cover import, QR registration, SWB2 worker parity and the 920-case replay. The original release fixture remains available with `-Legacy`. The revised Rust checks cover copy inheritance at seeds 115 and 298, evolution triggers, fanfare order and spellboost eligibility. Only cards whose own cost or effect uses spellboost accumulate it. Python remains a separate comparison engine and provides the PyTorch workflows. Revalidate learned policies before mixing runs because hand features and event history may change.
+
 Last refreshed: 2026-07-29.
 
 This file tracks implementation priorities and known gaps. Treat executable

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Union
 if TYPE_CHECKING:
     from swb.db.repository import CardDefinition
     from swb.engine.events import GameEvent
-    from swb.engine.state import FusionMaterial
+    from swb.engine.state import FusionMaterial, Unit
 
 
 MAX_REPEAT_COUNT = 100
@@ -505,9 +505,9 @@ class BoardFilter:
     attacked_this_turn: bool | None = None
     keyword: str | None = None
 
-    def _matches_definition(self, card: CardDefinition) -> bool:
+    def _matches_definition(self, card: CardDefinition, board_type: str | None = None) -> bool:
         return (
-            (self.card_type is None or card.card_type == self.card_type)
+            (self.card_type is None or (board_type or card.card_type) == self.card_type)
             and (self.class_id is None or card.class_id == self.class_id)
             and (self.class_name is None or card.class_name == self.class_name)
             and (self.cost_min is None or card.cost >= self.cost_min)
@@ -534,7 +534,7 @@ class BoardFilter:
 
     def matches_entity(self, entity: Any) -> bool:
         definition = getattr(entity, "definition", None)
-        if definition is None or not self._matches_definition(definition):
+        if definition is None or not self._matches_definition(definition, getattr(entity, "board_card_type", None)):
             return False
         if self.keyword is not None:
             has_keyword = getattr(entity, "has_keyword", None)
@@ -648,6 +648,7 @@ class BoundTargetSnapshot:
     cost: int
     definition: "CardDefinition"
     attack: int | None = None
+    banished_unit: Unit | None = None
 
 
 @dataclass(frozen=True)

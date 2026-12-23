@@ -9,12 +9,15 @@ impl Battle<'_> {
                 json!({
                 "key":u.entity_id,"card":u.card_id,"attack":u.attack,"hp":u.health,
                 "guard":u.ward,"hidden":u.ambush||u.intimidate,"shield":u.barrier,"bane":u.bane,"drain":u.drain,"evolved":u.evolved,"ready":u.ready&&!u.used&&u.face&&!u.cannot_attack.contains(&true),
-                "protected":u.super_evolved&&self.sup[i]&&self.active()==i
+                "protected":u.super_evolved&&self.active()==i
                 })
             })
             .collect()
     }
     pub fn recommend(&self, view: &Value, prior: &Value) -> Result<Value, String> {
+        crate::tactics::advice(self.public_request(view,prior)?,self.active(),self.state.turn)
+    }
+    pub(super) fn public_request(&self, view:&Value, prior:&Value)->Result<Value,String>{
         if self.state.phase != Phase::Main {
             return Err("tactical evaluation requires the main phase".into());
         }
@@ -51,7 +54,7 @@ impl Battle<'_> {
                 Action::SuperEvolve(id) => json!({"type":"super_evolve","unit_id":id}),
                 Action::EndTurn => json!({"type":"end_turn"}),
                 Action::UseExtraPp => json!({"type":"use_extra_pp"}),
-                Action::Choose(_) => return Err("pending choice".into()),
+                Action::Choose(_) | Action::GravePage(_) => return Err("pending choice".into()),
             };
         }
         let hand = p.hand.iter().map(|&(id,entity)| {
@@ -63,6 +66,6 @@ impl Battle<'_> {
         request["position"] = pos;
         request["actions"] = actions;
         request["hand"] = Value::Array(hand);
-        crate::tactics::advice(request, i, self.state.turn)
+        Ok(request)
     }
 }

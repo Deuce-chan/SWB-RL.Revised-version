@@ -5,6 +5,7 @@ version="0.1.0"
 edition="2024"
 
 [dependencies]
+rayon={version="1.12",optional=true}
 rusqlite={version="0.37",features=["bundled"]}
 serde={version="1",features=["derive","rc"]}
 serde_json={version="1",features=["preserve_order"]}
@@ -17,3 +18,15 @@ rqrr={version="0.10",default-features=false}
 tempfile="3"
 
 clap={version="4",features=["derive"]}
+
+[features]
+four-l = ["dep:rayon"]
+
+[[bin]]
+name="four_l"
+path="four_l/main.rs"
+required-features=["four-l"]
+
+[[test]]
+name="native_cli"
+path="../tests/native_cli.rs"

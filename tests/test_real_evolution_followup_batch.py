@@ -473,7 +473,7 @@ class RealEvolutionFollowupBehaviorTests(unittest.TestCase):
     def test_witch_trio_repeats_damage_and_whole_hand_spellboost(self):
         engine = self.fresh_engine()
         _enable_evolution(engine)
-        tracked = _put_in_hand(engine, _spell(8100))
+        tracked = _put_in_hand(engine, self.repository.get(10232310))
         target = _add_unit(engine, 1, 8101, life=4)
         source = self.play_real(engine, 10831110)
         _choose(engine, target.entity_id)

@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "report_kind": "swb_card_ruling_queue",
+  "generated_from": {
+    "database": "data/cards.sqlite3",
+    "database_sha256": "44a9bed5a5da56de43a6100fd2f58059302cbfa98bf82cf2d00f9a45c0f868a2",
+    "rules_directory": "data/rules",
+    "rules_snapshot_sha256": "de0509dfc476e7dd915e882d6e7d87fb23f9ab3199dd9c4c378f454d7a05ea94",
+    "baseline": "data/reports/rotation_1218/baseline.json",
+    "baseline_sha256": "2814379d9faee07c627eada49962af3dcbaeb12c9335828b8e3ba8aa4fe33721",
+    "closure": "data/reports/rotation_1218/training_deck_card_closure.json",
+    "closure_sha256": "14686510e01a56cf6dd827419dac7b456559bc4ca84398a71c962f816686ea96",
+    "matrix": "data/reports/rotation_1218/card_clause_matrix.json",
+    "matrix_sha256": "50d4ca6f50df46bd079c6c75ce9d8a5a9bbefa1a2e85b735ef66d2bb960677b3",
+    "last_verified_commit": "845b3c99257b28e77e52db42d98e2e9de9f61f98"
+  },
+  "evidence_hierarchy": [
+    {
+      "tier": 1,
+      "kind": "official_qa_or_rules",
+      "description": "官方 Q&A、综合规则或官方规则说明。"
+    },
+    {
+      "tier": 2,
+      "kind": "reproducible_client_result",
+      "description": "记录版本、初始状态和操作序列的客户端可重复复现。"
+    },
+    {
+      "tier": 3,
+      "kind": "multiple_reliable_recordings_or_tests",
+      "description": "多个互相独立且可核查的录像或测试。"
+    },
+    {
+      "tier": 4,
+      "kind": "single_guide_source",
+      "description": "单个攻略或非官方资料来源。"
+    },
+    {
+      "tier": 5,
+      "kind": "text_only_inference",
+      "description": "仅依据卡牌文字的推断；不能关闭裁定项。"
+    }
+  ],
+  "external_evidence_contract": {
+    "required_for_closed_entries": [
+      "source_url",
+      "retrieved_at",
+      "conclusion",
+      "summary"
+    ],
+    "summary_rule": "Store only the minimum summary needed to support the ruling.",
+    "text_only_inference_can_close_entry": false
+  },
+  "summary": {
+    "entry_count": 0,
+    "open_count": 0,
+    "source_alignment_blocks_training": false,
+    "scope_note": "Zero entries means no unresolved source-to-structure signal was found in the selected deck closure. It does not substitute for later official/client or runtime audit dimensions."
+  },
+  "entries": []
+}

@@ -115,6 +115,9 @@ fn exact_feature_division() {
 }
 impl Battle<'_> {
     pub(super) fn slot(&self, a: Action) -> usize {
+        self.encode_slot(a, false)
+    }
+    fn encode_slot(&self, a: Action, swb2: bool) -> usize {
         let i = self.active();
         let index = |side: usize, id: u64| {
             self.boards[side]
@@ -125,17 +128,16 @@ impl Battle<'_> {
         match a {
             Action::EndTurn => 0,
             Action::UseExtraPp => SUPER + 5,
+            Action::GravePage(next) => 61 + usize::from(next),
+            Action::Choose(k) if self.queue.grave_page.is_some() => 63 + k as usize,
             Action::Choose(k) => CHOICE + k as usize,
             Action::BeginFusion(id) => {
-                CHOICE
-                    + 16
-                    + 18
-                    + self.state.players[i]
-                        .hand
-                        .iter()
-                        .position(|h| h.1 == id)
-                        .unwrap()
-                        * 3
+                let hand = &self.state.players[i].hand;
+                let k = hand.iter().position(|h| h.1 == id).unwrap();
+                // SWB2 always uses the second special-action slot. Published policies
+                // retain their first slot on cards with no alternate play mode.
+                let split = swb2 || !self.programs[&hand[k].0].enhancements.is_empty();
+                CHOICE + 16 + 18 + k * 3 + usize::from(split)
             }
             Action::PlayMode(k) => CHOICE + 16 + 18 + k * 3,
             Action::PlayCard(k) => 1 + k,
@@ -146,10 +148,10 @@ impl Battle<'_> {
             }
         }
     }
-    fn slots(&self) -> Result<slots::Slots, String> {
+    fn slots(&self, swb2: bool) -> Result<slots::Slots, String> {
         let mut bits = slots::Slots::default();
         let mut valid = true;
-        self.visit_legal(|a| valid &= bits.insert(self.slot(a)));
+        self.visit_legal(|a| valid &= bits.insert(self.encode_slot(a, swb2)));
         if !valid {
             return Err("action mask collision".into());
         }
@@ -159,7 +161,10 @@ impl Battle<'_> {
         Ok(bits)
     }
     pub fn checked_mask(&self) -> Result<[u8; ACTION_SIZE], String> {
-        Ok(self.slots()?.bytes())
+        Ok(self.slots(false)?.bytes())
+    }
+    pub fn v1_mask(&self) -> Result<[u8; ACTION_SIZE], String> {
+        Ok(self.slots(true)?.bytes())
     }
     pub fn mask(&self) -> Vec<bool> {
         let mut set = slots::Slots::default();
@@ -169,10 +174,13 @@ impl Battle<'_> {
         set.bytes().into_iter().map(|v| v != 0).collect()
     }
     pub fn step(&mut self, id: usize) -> Result<f64, String> {
+        self.step_encoded(id, false)
+    }
+    fn step_encoded(&mut self, id: usize, swb2: bool) -> Result<f64, String> {
         let p = self.active();
         let mut selected = None;
         self.visit_legal(|a| {
-            if selected.is_none() && self.slot(a) == id {
+            if selected.is_none() && self.encode_slot(a, swb2) == id {
                 selected = Some(a)
             }
         });
@@ -378,7 +386,7 @@ pub enum Policy {
 }
 impl Battle<'_> {
     pub fn baseline(&self, rng: &mut Random, policy: Policy, keep: u32) -> Result<usize, String> {
-        let mask = self.slots()?;
+        let mask = self.slots(false)?;
         if matches!(policy, Policy::Curve) && self.state.phase == Phase::Mulligan {
             let mut bits = 0;
             for (i, (id, _)) in self.state.players[self.active()].hand.iter().enumerate() {
@@ -426,6 +434,26 @@ impl<'a> Environment<'a> {
     pub fn game(&self) -> &Battle<'a> {
         &self.game
     }
+    pub(crate) fn public_status(&self) -> (u32, usize, [bool; 2], bool) {
+        let state = &self.game.state;
+        (
+            state.turn,
+            state.first_player,
+            state.mulligan_completed,
+            state.phase == Phase::AwaitingChoice,
+        )
+    }
+    #[cfg(feature = "four-l")]
+    pub(crate) fn step_logged(&mut self, log: &mut PublicLog, id: usize) -> Result<(), String> {
+        if self.truncated() {
+            return Err("episode truncated".into());
+        }
+        // PublicLog owns the transition. Do not execute a second battle step.
+        log.advance(Arc::make_mut(&mut self.game), id)?;
+        self.steps += 1;
+        self.version += 1;
+        Ok(())
+    }
     pub fn version(&self) -> u64 {
         self.version
     }
@@ -450,13 +478,54 @@ impl<'a> Environment<'a> {
         self.version = self.version.max(snapshot.version) + 1;
     }
     pub fn step(&mut self, id: usize) -> Result<f64, String> {
+        self.step_encoded(id, false)
+    }
+    pub fn step_v1(&mut self, id: usize) -> Result<f64, String> {
+        self.step_encoded(id, true)
+    }
+    fn step_encoded(&mut self, id: usize, swb2: bool) -> Result<f64, String> {
         if self.truncated() {
             return Err("episode truncated".into());
         }
         // Fork only when another environment or a saved checkpoint still owns this state.
-        let reward = Arc::make_mut(&mut self.game).step(id)?;
+        let reward = Arc::make_mut(&mut self.game).step_encoded(id, swb2)?;
         self.steps += 1;
         self.version += 1;
         Ok(reward)
     }
+}
+
+#[test]
+fn simultaneous_fusion_and_mode_have_independent_slots() {
+    let repo = crate::Repository::open("../data/cards.sqlite3").unwrap();
+    let rules = crate::rulebook::RuleBook::load(std::path::Path::new("../data/rules")).unwrap();
+    let mut g = Battle::with_rules(
+        &repo,
+        17,
+        [3, 3],
+        [vec![10934110; 40], vec![10934110; 40]],
+        false,
+        &rules,
+    )
+    .unwrap();
+    let i = g.active();
+    g.state.players[i].hand = vec![(10702110, 801), (10934110, 800), (10702110, 802)];
+    g.state.players[i].mana = 2;
+    let fusion = Action::BeginFusion(800);
+    let mode = Action::PlayMode(1);
+    assert!(g.legal().contains(&fusion));
+    assert_eq!(g.slot(fusion), 82);
+    assert_eq!(g.v1_mask().unwrap()[82..84], [0, 1]);
+    let p = Arc::make_mut(&mut g.programs).get_mut(&10934110).unwrap();
+    p.enhancements.insert(1, "probe".into());
+    p.triggers.insert("mode:probe".into(), vec![]);
+    assert!(g.legal().contains(&mode) && g.legal().contains(&fusion));
+    assert_eq!(g.checked_mask().unwrap()[82..84], [1, 1]);
+    assert_eq!(g.v1_mask().unwrap()[82..84], [1, 1]);
+    let mut choice = g.clone();
+    choice.step_encoded(83, true).unwrap();
+    assert_eq!(choice.fusion_target, Some(800));
+    g.step_encoded(82, true).unwrap();
+    assert!(g.fusion_target.is_none());
+    assert!(!g.state.players[i].hand.iter().any(|c| c.1 == 800));
 }

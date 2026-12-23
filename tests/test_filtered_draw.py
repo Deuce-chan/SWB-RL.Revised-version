@@ -311,6 +311,23 @@ class FilteredDrawSchemaTests(unittest.TestCase):
         self.assertEqual(op.deck_filter.card_id, 123)
         self.assertEqual(op.deck_filter.card_name, "目标")
 
+    def test_deck_card_id_filter_rejects_invalid_or_ambiguous_draws(self):
+        for fields in (
+            {"deck_card_id_filter": True},
+            {"deck_card_id_filter": -1},
+            {"deck_card_id_filter": None},
+            {"deck_card_id_filter": 2, "card_id_filter": 3},
+            {"kind": "draw", "deck_card_id_filter": 2},
+        ):
+            with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, "deck_card_id_filter"):
+                self._load_payload({"rules": [{
+                    "card_id": 1,
+                    "trigger": "play",
+                    "operations": [{
+                        "kind": "draw_filtered", "target": "own_leader", "amount": 1, **fields,
+                    }],
+                }]})
+
     def test_json_parses_distinct_filtered_draw(self):
         rb = self._load_payload({
             "rules": [{

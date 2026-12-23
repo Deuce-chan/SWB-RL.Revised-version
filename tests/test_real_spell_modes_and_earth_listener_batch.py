@@ -119,18 +119,24 @@ class RealSpellModesAndEarthListenerTests(unittest.TestCase):
         )
 
     def test_orca_call_draws_exact_copy_only_at_overflow(self):
-        below = self.fresh(seed=23)
-        below.players[0].max_mana = below.players[0].mana = 6
-        below.players[0].deck = [self.repository.get(10241310), _card(30)]
-        _play(below, self.repository, 10241310)
-        self.assertEqual(len(below.players[0].hand), 0)
-        self.assertEqual(below.players[0].board[0].definition.card_id, 90041130)
-
-        active = self.fresh(seed=29)
-        active.players[0].max_mana = active.players[0].mana = 7
-        active.players[0].deck = [_card(31), self.repository.get(10241310)]
-        _play(active, self.repository, 10241310)
-        self.assertEqual([card.card_id for card in active.players[0].hand], [10241310])
+        call, other = 10241310, 10132310
+        for mana, deck, drawn, remaining in (
+            (6, [call, other], [], [call, other]),
+            (7, [other, call], [call], [other]),
+            (7, [call, other], [call], [other]),
+            (7, [other, call, call], [call], [other, call]),
+            (7, [other], [], [other]),
+            (7, [], [], []),
+        ):
+            with self.subTest(mana=mana, deck=deck):
+                engine = self.fresh(seed=29)
+                player = engine.players[0]
+                player.max_mana = player.mana = mana
+                player.deck = [self.repository.get(cid) for cid in deck]
+                _play(engine, self.repository, call)
+                self.assertEqual([unit.definition.card_id for unit in player.board], [90041130])
+                self.assertEqual([card.card_id for card in player.hand], drawn)
+                self.assertEqual([card.card_id for card in player.deck], remaining)
 
     def test_treasure_fusion_adds_dagger_and_only_fused_copy_draws(self):
         plain = self.fresh(seed=31)
@@ -213,7 +219,7 @@ class RealSpellModesAndEarthListenerTests(unittest.TestCase):
             for unit in summoned
         ))
 
-    def test_earth_rite_hand_listeners_stack_until_turn_end_and_play_normally(self):
+    def test_earth_rite_hand_listeners_stack_across_turns_and_play_normally(self):
         engine = self.fresh(seed=67)
         _put_sigil(engine, self.repository, 4)
         draw_spell = _put_hand(engine, self.repository.get(10731310))
@@ -229,8 +235,12 @@ class RealSpellModesAndEarthListenerTests(unittest.TestCase):
         self.assertEqual(draw_spell.current_cost, 2)
         self.assertEqual(destroy_spell.current_cost, 2)
         engine.apply(EndTurn(0))
-        self.assertEqual(draw_spell.current_cost, 4)
-        self.assertEqual(destroy_spell.current_cost, 4)
+        # スレイヴコール and グラトンスペル specify no end-of-turn expiry.
+        self.assertEqual(draw_spell.current_cost, 2)
+        self.assertEqual(destroy_spell.current_cost, 2)
+        engine.apply(EndTurn(1))
+        self.assertEqual(draw_spell.current_cost, 2)
+        self.assertEqual(destroy_spell.current_cost, 2)
 
         draw_engine = self.fresh(seed=71)
         draw_engine.players[0].deck = [_card(100), _card(101)]

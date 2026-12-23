@@ -26,6 +26,26 @@ jobs:
       - name: Compile check
         run: python -m compileall -q swb scripts tests
 
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust and Clippy
+        run: rustup toolchain install stable --profile minimal --component clippy --no-self-update
+      - name: Test library and binaries
+        run: cargo +stable test --locked --lib --bins
+      - name: Lint library and binaries
+        run: cargo +stable clippy --locked --lib --bins -- -D warnings
+      - name: Test and lint native CLI integration
+        if: hashFiles('tests/native_cli.rs') != ''
+        run: |
+          cargo +stable test --locked --test native_cli
+          cargo +stable clippy --locked --test native_cli -- -D warnings
+
   ui:
     runs-on: ubuntu-latest
     timeout-minutes: 20

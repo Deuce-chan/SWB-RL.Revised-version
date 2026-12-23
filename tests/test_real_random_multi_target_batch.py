@@ -265,7 +265,7 @@ class RealRandomMultiTargetBehaviorTests(unittest.TestCase):
         def resolve_once():
             engine = self.fresh_engine(seed=167)
             _clear_hand(engine)
-            tracked = _put_in_hand(engine, _card(3200, cost=9))
+            tracked = _put_in_hand(engine, self.repository.get(10532120))
             targets = [
                 _add_enemy(engine, 3210 + index, life=3)
                 for index in range(4)

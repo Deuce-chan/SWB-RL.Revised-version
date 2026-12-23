@@ -365,6 +365,25 @@ class BalancedTriggerResourceBehaviorTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual((len(first[0]), first[1], first[2], first[3]), (5, (6, 6, 6, 6, 6), 2, 10))
 
+    def test_returned_duplicates_keep_individual_boosts_when_drawn_again(self):
+        engine = self.fresh(seed=59)
+        player = engine.players[0]
+        definition = self.repository.get(10134310)
+        source = _put_hand(engine, definition)
+        source.apply_spellboost(8)
+        returned = [_put_hand(engine, definition) for _ in range(2)]
+        returned[0].apply_spellboost(7)
+        returned[1].apply_spellboost(2)
+        player.deck = [definition] * 3
+
+        engine.apply(PlayCard(0, 0))
+
+        # Five explicit boosts and one spell-play boost apply after the draw.
+        self.assertEqual(sorted(c.spellboost_count for c in player.hand), [6, 6, 6, 8, 13])
+        self.assertTrue({c.entity_id for c in returned}.isdisjoint(player.hand_entity_ids))
+        self.assertEqual(player.deck, [])
+        engine.assert_invariants()
+
     def test_grimoire_enhance_capacity_rush_and_simultaneous_last_words_spellboost(self):
         engine = self.fresh(seed=61)
         target = _put_hand(engine, self.repository.get(10132130))

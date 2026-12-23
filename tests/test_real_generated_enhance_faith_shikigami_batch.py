@@ -367,7 +367,7 @@ class RealEnhanceFaithShikigamiTests(unittest.TestCase):
             ),
         ]
         engine.state._next_death_sequence = 5
-        _put_hand(engine, _card(8001, card_type="法术"))
+        _put_hand(engine, self.repository.get(10232310))
         _put_hand(engine, self.repository.get(10134110))
         engine.apply(PlayCard(0, 0, mode_id="enhance_10"))
         return engine

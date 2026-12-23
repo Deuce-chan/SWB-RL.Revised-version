@@ -1,5 +1,28 @@
 from __future__ import annotations
 
+from swb.engine.resolution_fingerprints import FingerprintMixin
+from swb.engine.resolution_invariants import InvariantMixin
+from swb.engine.resolution_effects import EffectMixin
+from swb.engine.resolution_abilities import AbilityMixin
+from swb.engine.resolution_zones import ZoneMixin
+from swb.engine.resolution_common import (
+    DamageType,
+    EARTH_SIGIL_TOKEN_CARD_ID,
+    IllegalCommand,
+    MAX_RESOLUTION_STEPS,
+    _EVENT_SOURCE_BOARD_EFFECTS,
+    _SOURCE_REQUIRED_SELF_TARGET_EFFECTS,
+    _condition_depends_on_source,
+    _expire_duration_values,
+    _expires_for_player,
+    _expression_bindings_available,
+    _expression_depends_on_source,
+    _is_leader_target_id,
+    _leader_index_from_target_id,
+    _leader_target_id,
+    _operation_produces_output_binding,
+)
+
 import pickle
 import random
 from dataclasses import dataclass, replace
@@ -13,7 +36,6 @@ from swb.engine.abilities import (
     AbilityHandlers,
     AbilityKeyword,
     PlaceholderAbilityEvent,
-    RUNTIME_UNIT_KEYWORDS,
 )
 from swb.engine.card_rules import (
     ActivationDefinition,
@@ -40,14 +62,12 @@ from swb.engine.effects import (
     BoundTargetSnapshot,
     Condition,
     ConditionType,
-    CostChangeMode,
     DeckFilter,
     EmptyDeckOutcome,
     EffectFrame,
     EffectKind,
     EffectOperation,
     ExprType,
-    HandFilter,
     LeaderDamageMode,
     MAX_RANDOM_DISTRIBUTION_TOTAL,
     MAX_REPEAT_COUNT,
@@ -73,8 +93,6 @@ from swb.engine.emblem import EmblemPassive, EventScope, TurnScope
 from swb.engine.origin import (
     CardOrigin,
     is_derived,
-    is_graveyard_return_eligible,
-    is_reanimate_eligible,
     is_token,
     is_token_definition,
     origin_for_added_card,
@@ -94,7 +112,6 @@ from swb.engine.state import (
     FollowerEntryRecord,
     FusionMaterial,
     GameState,
-    GrantedTurnEndAbility,
     GraveyardCard,
     HandCard,
     LeaderDamageModifier,
@@ -120,7 +137,6 @@ from swb.engine.targeting import (
     pick_random_graveyard,
     target_candidates,
 )
-from swb.engine.triggers import TriggerBatch, TriggerRecord, collect_triggers
 from swb.engine.conditions import (
     EvalContext,
     PartialConditionResult,
@@ -128,13 +144,6 @@ from swb.engine.conditions import (
     evaluate_conditions_without_target,
     evaluate_expression,
 )
-
-
-class DamageType(str, Enum):
-    COMBAT = "combat"
-    EFFECT = "effect"
-    LEADER = "leader"
-    ABILITY = "ability"
 
 
 @dataclass
@@ -156,197 +165,6 @@ class SuperEvolutionAttackContext:
     attacker_card_id: int
     attacker_name: str
     bonus_resolved: bool = False
-
-
-class IllegalCommand(ValueError):
-    pass
-
-
-MAX_RESOLUTION_STEPS = 20_000
-EARTH_SIGIL_TOKEN_CARD_ID = 90031210
-
-
-def _leader_target_id(player_index: int) -> int:
-    return -1 - player_index
-
-
-def _is_leader_target_id(target_id: int | None) -> bool:
-    return target_id is not None and target_id < 0
-
-
-def _leader_index_from_target_id(target_id: int) -> int:
-    return -1 - target_id
-
-_DURATION_EXPANSION: dict[ModifierDuration, tuple[str, ...]] = {
-    ModifierDuration.UNTIL_END_OF_TURN: (
-        "until_end_of_turn",
-        "until_end_of_controller_turn",
-        "until_end_of_opponent_turn",
-    ),
-    ModifierDuration.UNTIL_START_OF_NEXT_TURN: (
-        "until_start_of_next_turn",
-        "until_start_of_controller_next_turn",
-    ),
-}
-
-_SOURCE_REQUIRED_SELF_TARGET_EFFECTS = frozenset({
-    EffectKind.DAMAGE_UNIT,
-    EffectKind.HEAL_UNIT,
-    EffectKind.HEAL_UNIT_AND_LEADER,
-    EffectKind.BUFF_UNIT,
-    EffectKind.DESTROY,
-    EffectKind.BANISH,
-    EffectKind.RETURN_TO_HAND,
-    EffectKind.RETURN_TO_DECK,
-    EffectKind.REDUCE_COUNTDOWN,
-    EffectKind.INCREASE_COUNTDOWN,
-    EffectKind.ADD_KEYWORD,
-    EffectKind.ADD_RANDOM_KEYWORDS,
-    EffectKind.REMOVE_KEYWORD,
-    EffectKind.REMOVE_ALL_ABILITIES,
-    EffectKind.REMOVE_LAST_WORDS,
-    EffectKind.GRANT_ATTACKS_PER_TURN,
-    EffectKind.GRANT_TURN_END_ABILITY,
-    EffectKind.GRANT_TURN_END_BANISH,
-    EffectKind.SUMMON_EXACT_COPY,
-    EffectKind.TRANSFORM,
-    EffectKind.SET_STATS,
-    EffectKind.ADD_ATTACK_RESTRICTION,
-    EffectKind.REMOVE_ATTACK_RESTRICTION,
-    EffectKind.ADD_TARGETING_RESTRICTION,
-    EffectKind.REMOVE_TARGETING_RESTRICTION,
-    EffectKind.REPLAY_SOURCE_FANFARE,
-})
-
-_EVENT_SOURCE_BOARD_EFFECTS = _SOURCE_REQUIRED_SELF_TARGET_EFFECTS | frozenset({
-    EffectKind.EVOLVE_UNIT,
-    EffectKind.SUPER_EVOLVE_UNIT,
-})
-
-_OUTPUT_BINDING_EFFECTS = frozenset({
-    EffectKind.SUMMON,
-    EffectKind.SUMMON_EXACT_COPY,
-    EffectKind.SUMMON_HAND_COPY,
-    EffectKind.SUMMON_FROM_DECK,
-    EffectKind.SUMMON_DESTROYED_AMULETS,
-    EffectKind.DRAW,
-    EffectKind.DRAW_FILTERED,
-    EffectKind.REANIMATE,
-    EffectKind.ADD_CARD,
-    EffectKind.COPY_RANDOM_ENEMY_DECK_TO_HAND,
-})
-
-
-def _operation_produces_output_binding(
-    operation: EffectOperation,
-) -> bool:
-    return (
-        operation.kind in _OUTPUT_BINDING_EFFECTS
-        or (
-            operation.kind is EffectKind.DESTROY
-            and operation.bind_successful_targets
-        )
-    )
-
-
-_SOURCE_CONDITION_TYPES = frozenset({
-    ConditionType.SOURCE_EVOLVED,
-    ConditionType.SOURCE_HAS_KEYWORD,
-    ConditionType.SOURCE_CARD_TYPE_IS,
-})
-
-_SOURCE_EXPRESSION_TYPES = frozenset({
-    ExprType.SOURCE_ATTACK,
-    ExprType.SOURCE_HEALTH,
-    ExprType.SOURCE_MISSING_HEALTH,
-})
-
-
-def _condition_depends_on_source(condition: Condition) -> bool:
-    return (
-        condition.type in _SOURCE_CONDITION_TYPES
-        or any(
-            _condition_depends_on_source(child)
-            for child in condition.conditions
-        )
-    )
-
-
-def _expression_depends_on_source(
-    expression: ValueExpression | None,
-) -> bool:
-    if expression is None:
-        return False
-    return (
-        expression.type in _SOURCE_EXPRESSION_TYPES
-        or any(
-            _expression_depends_on_source(child)
-            for child in expression.values
-        )
-    )
-
-
-def _expression_binding_keys(
-    expression: ValueExpression | None,
-) -> set[str]:
-    if expression is None:
-        return set()
-    keys = (
-        {expression.binding_key}
-        if expression.type in {
-            ExprType.BOUND_CARD_COST,
-            ExprType.BOUND_TARGET_HEALTH,
-            ExprType.BOUND_TARGET_COUNT,
-        }
-        and expression.binding_key is not None
-        else set()
-    )
-    for child in expression.values:
-        keys.update(_expression_binding_keys(child))
-    return keys
-
-
-def _expression_bindings_available(
-    expression: ValueExpression | None,
-    bindings: dict[str, tuple[BoundTargetSnapshot, ...]],
-) -> bool:
-    if expression is None:
-        return True
-    if expression.type is ExprType.BOUND_TARGET_COUNT:
-        if expression.binding_key not in bindings:
-            return False
-    elif expression.type in {
-        ExprType.BOUND_CARD_COST,
-        ExprType.BOUND_TARGET_HEALTH,
-    }:
-        if len(bindings.get(expression.binding_key or "", ())) != 1:
-            return False
-    return all(
-        _expression_bindings_available(child, bindings)
-        for child in expression.values
-    )
-
-
-def _expire_duration_values(duration: ModifierDuration) -> tuple[str, ...]:
-    return _DURATION_EXPANSION.get(duration, (duration.value,))
-
-
-def _expires_for_player(
-    duration: ModifierDuration,
-    controller: int,
-    active_player: int | None = None,
-) -> int | None:
-    if duration == ModifierDuration.PERMANENT:
-        return None
-    if duration == ModifierDuration.UNTIL_END_OF_TURN:
-        return controller if active_player is None else active_player
-    if duration == ModifierDuration.UNTIL_START_OF_NEXT_TURN:
-        return controller
-    if duration in (ModifierDuration.UNTIL_END_OF_CONTROLLER_TURN, ModifierDuration.UNTIL_START_OF_CONTROLLER_NEXT_TURN):
-        return controller
-    if duration == ModifierDuration.UNTIL_END_OF_OPPONENT_TURN:
-        return 1 - controller
-    return controller
 
 
 @dataclass(frozen=True)
@@ -390,7 +208,7 @@ class GameEngineSnapshot:
     payload: bytes
 
 
-class GameEngine:
+class GameEngine(FingerprintMixin, InvariantMixin, EffectMixin, AbilityMixin, ZoneMixin):
     """Deterministic rules core. It has no RL action or observation concepts."""
 
     def __init__(
@@ -854,125 +672,8 @@ class GameEngine:
             AbilityKeyword.COOPERATION,
             AbilityKeyword.SPELLBOOST,
         }:
-            if ability is AbilityKeyword.OVERFLOW:
-                condition_types = (
-                    ConditionType.CONTROLLER_OVERFLOW,
-                    ConditionType.OPPONENT_OVERFLOW,
-                )
-                expression_types = (
-                    ExprType.CONTROLLER_OVERFLOW,
-                    ExprType.OPPONENT_OVERFLOW,
-                )
-                effect_kinds: tuple[EffectKind, ...] = ()
-            elif ability is AbilityKeyword.COMBO:
-                condition_types = (
-                    ConditionType.CONTROLLER_COMBO_AT_LEAST,
-                    ConditionType.OPPONENT_COMBO_AT_LEAST,
-                )
-                expression_types = (
-                    ExprType.CONTROLLER_COMBO,
-                    ExprType.OPPONENT_COMBO,
-                )
-                effect_kinds = (EffectKind.ADD_COMBO,)
-            elif ability is AbilityKeyword.COOPERATION:
-                condition_types = (
-                    ConditionType.CONTROLLER_COOPERATION_AT_LEAST,
-                    ConditionType.OPPONENT_COOPERATION_AT_LEAST,
-                )
-                expression_types = (
-                    ExprType.CONTROLLER_COOPERATION,
-                    ExprType.OPPONENT_COOPERATION,
-                )
-                effect_kinds = ()
-            else:
-                condition_types = (
-                    ConditionType.SOURCE_SPELLBOOST_COUNT_AT_LEAST,
-                )
-                expression_types = (
-                    ExprType.SOURCE_SPELLBOOST_COUNT,
-                )
-                effect_kinds = (EffectKind.SPELLBOOST_HAND,)
-
-            if (
-                ability is AbilityKeyword.SPELLBOOST
-                and (
-                    self.rulebook.spellboost_cost_reduction(card.card_id) > 0
-                    or any(
-                        definition.event is EventType.SPELLBOOSTED
-                        for definition in listeners
-                    )
-                )
-            ):
-                return True
-
-            def condition_contains(conditions: tuple[Condition, ...]) -> bool:
-                for condition in conditions:
-                    if condition.type in condition_types:
-                        return True
-                    if condition_contains(tuple(condition.conditions)):
-                        return True
-                return False
-
-            def expression_contains(expression: ValueExpression | None) -> bool:
-                if expression is None:
-                    return False
-                if expression.type in expression_types:
-                    return True
-                return any(
-                    expression_contains(value)
-                    for value in expression.values
-                )
-
-            def operation_contains(
-                operations: tuple[EffectOperation, ...],
-            ) -> bool:
-                for operation in operations:
-                    if operation.kind in effect_kinds:
-                        return True
-                    if condition_contains(operation.conditions):
-                        return True
-                    if expression_contains(operation.amount_expr):
-                        return True
-                    if expression_contains(operation.secondary_expr):
-                        return True
-                    if expression_contains(operation.deck_filter_cost_expr):
-                        return True
-                    if expression_contains(operation.target_count_expr):
-                        return True
-                    nested = (
-                        operation.earth_rite_operations
-                        + operation.necromancy_operations
-                        + operation.faith_operations
-                        + operation.then_operations
-                        + operation.else_operations
-                        + operation.optional_operations
-                        + operation.repeat_operations
-                        + tuple(
-                            child
-                            for option in operation.random_choice_options
-                            for child in option.operations
-                        )
-                        + tuple(
-                            child
-                            for bucket in operation.random_distribution_operations
-                            for child in bucket
-                        )
-                    )
-                    if operation_contains(nested):
-                        return True
-                    for option in operation.choose_one_options:
-                        if condition_contains(option.conditions):
-                            return True
-                        if operation_contains(option.operations):
-                            return True
-                return False
-
-            return any(
-                condition_contains(conditions)
-                for conditions in container_condition_groups
-            ) or any(
-                operation_contains(operations)
-                for operations in operation_groups
+            return self._covers_resource_ability(
+                ability, card, listeners, operation_groups, container_condition_groups
             )
 
         expected_kind = {
@@ -1027,6 +728,130 @@ class GameEngine:
                 contains_kind(operations)
                 for operations in operation_groups
             )
+        )
+
+    def _covers_resource_ability(
+        self, ability, card, listeners, operation_groups, container_condition_groups
+    ) -> bool:
+        if ability is AbilityKeyword.OVERFLOW:
+            condition_types = (
+                ConditionType.CONTROLLER_OVERFLOW,
+                ConditionType.OPPONENT_OVERFLOW,
+            )
+            expression_types = (
+                ExprType.CONTROLLER_OVERFLOW,
+                ExprType.OPPONENT_OVERFLOW,
+            )
+            effect_kinds: tuple[EffectKind, ...] = ()
+        elif ability is AbilityKeyword.COMBO:
+            condition_types = (
+                ConditionType.CONTROLLER_COMBO_AT_LEAST,
+                ConditionType.OPPONENT_COMBO_AT_LEAST,
+            )
+            expression_types = (
+                ExprType.CONTROLLER_COMBO,
+                ExprType.OPPONENT_COMBO,
+            )
+            effect_kinds = (EffectKind.ADD_COMBO,)
+        elif ability is AbilityKeyword.COOPERATION:
+            condition_types = (
+                ConditionType.CONTROLLER_COOPERATION_AT_LEAST,
+                ConditionType.OPPONENT_COOPERATION_AT_LEAST,
+            )
+            expression_types = (
+                ExprType.CONTROLLER_COOPERATION,
+                ExprType.OPPONENT_COOPERATION,
+            )
+            effect_kinds = ()
+        else:
+            condition_types = (
+                ConditionType.SOURCE_SPELLBOOST_COUNT_AT_LEAST,
+            )
+            expression_types = (
+                ExprType.SOURCE_SPELLBOOST_COUNT,
+            )
+            effect_kinds = (EffectKind.SPELLBOOST_HAND,)
+
+        if (
+            ability is AbilityKeyword.SPELLBOOST
+            and (
+                self.rulebook.spellboost_cost_reduction(card.card_id) > 0
+                or any(
+                    definition.event is EventType.SPELLBOOSTED
+                    for definition in listeners
+                )
+            )
+        ):
+            return True
+
+        def condition_contains(conditions: tuple[Condition, ...]) -> bool:
+            for condition in conditions:
+                if condition.type in condition_types:
+                    return True
+                if condition_contains(tuple(condition.conditions)):
+                    return True
+            return False
+
+        def expression_contains(expression: ValueExpression | None) -> bool:
+            if expression is None:
+                return False
+            if expression.type in expression_types:
+                return True
+            return any(
+                expression_contains(value)
+                for value in expression.values
+            )
+
+        def operation_contains(
+            operations: tuple[EffectOperation, ...],
+        ) -> bool:
+            for operation in operations:
+                if operation.kind in effect_kinds:
+                    return True
+                if condition_contains(operation.conditions):
+                    return True
+                if expression_contains(operation.amount_expr):
+                    return True
+                if expression_contains(operation.secondary_expr):
+                    return True
+                if expression_contains(operation.deck_filter_cost_expr):
+                    return True
+                if expression_contains(operation.target_count_expr):
+                    return True
+                nested = (
+                    operation.earth_rite_operations
+                    + operation.necromancy_operations
+                    + operation.faith_operations
+                    + operation.then_operations
+                    + operation.else_operations
+                    + operation.optional_operations
+                    + operation.repeat_operations
+                    + tuple(
+                        child
+                        for option in operation.random_choice_options
+                        for child in option.operations
+                    )
+                    + tuple(
+                        child
+                        for bucket in operation.random_distribution_operations
+                        for child in bucket
+                    )
+                )
+                if operation_contains(nested):
+                    return True
+                for option in operation.choose_one_options:
+                    if condition_contains(option.conditions):
+                        return True
+                    if operation_contains(option.operations):
+                        return True
+            return False
+
+        return any(
+            condition_contains(conditions)
+            for conditions in container_condition_groups
+        ) or any(
+            operation_contains(operations)
+            for operations in operation_groups
         )
 
     @property
@@ -1549,6 +1374,7 @@ class GameEngine:
                 self._suspended_action = None
                 self._suspended_action_state = None
                 self._finish_follower_play(
+                    state["played_event"],
                     state["unit_id"],
                     state["mode_operations"],
                     state["replace_base_operations"],
@@ -1566,6 +1392,8 @@ class GameEngine:
                 self._suspended_action = None
                 self._suspended_action_state = None
             self._resolve_event_queue()
+            self._stabilize()
+        if self.state.death_queue and self.state.pending_choice is None and not self.terminated:
             self._stabilize()
 
     def legal_commands(self) -> list[GameCommand]:
@@ -3022,22 +2850,21 @@ class GameEngine:
             self.current_player,
             f"打出 {card.name} ({play_cost}费 {unit.attack}/{unit.health})",
         )
-        self._emit(
-            GameEvent(
-                EventType.CARD_PLAYED,
-                self.current_player,
-                source_id=unit.entity_id,
-                metadata={
-                    "source": unit,
-                    "mode_id": mode_id,
-                    "card_id": card.card_id,
-                    "entity_id": unit.entity_id,
-                    "base_cost": card.cost,
-                    "source_cost": hand_current_cost,
-                    "cost_changed": hand_current_cost != card.cost,
-                },
-            )
+        played_event = GameEvent(
+            EventType.CARD_PLAYED,
+            self.current_player,
+            source_id=unit.entity_id,
+            metadata={
+                "source": unit,
+                "mode_id": mode_id,
+                "card_id": card.card_id,
+                "entity_id": unit.entity_id,
+                "base_cost": card.cost,
+                "source_cost": hand_current_cost,
+                "cost_changed": hand_current_cost != card.cost,
+            },
         )
+        played_event = self._announce_follower_play(played_event, unit)
         self._emit(
             GameEvent(
                 EventType.FOLLOWER_SUMMONED,
@@ -3064,6 +2891,7 @@ class GameEngine:
         if self.state.pending_choice is not None:
             self._suspended_action = "play_follower"
             self._suspended_action_state = {
+                "played_event": played_event,
                 "unit_id": unit.entity_id,
                 "mode_operations": mode_operations,
                 "replace_base_operations": replace_base_operations,
@@ -3081,6 +2909,7 @@ class GameEngine:
             }
             return
         self._finish_follower_play(
+            played_event,
             unit.entity_id,
             mode_operations,
             replace_base_operations,
@@ -3097,6 +2926,7 @@ class GameEngine:
 
     def _finish_follower_play(
         self,
+        played_event: GameEvent | None,
         unit_id: int,
         mode_operations: tuple[EffectOperation, ...],
         replace_base_operations: bool = False,
@@ -3113,8 +2943,12 @@ class GameEngine:
         try:
             unit = self._find_board_entity(unit_id)
         except IllegalCommand:
+            if played_event is not None:
+                self._dispatch_card_listeners(played_event)
             return
         if not isinstance(unit, Unit):
+            if played_event is not None:
+                self._dispatch_card_listeners(played_event)
             return
         fanfare_operations = (
             () if suppress_fanfare else self._fanfare_operations(unit)
@@ -3165,7 +2999,7 @@ class GameEngine:
                 label = "入场曲/强化"
             elif effective_mode_operations:
                 label = "强化"
-            self._start_effects(
+            frame = self._queue_effects(
                 unit.definition,
                 unit.entity_id,
                 operations,
@@ -3173,6 +3007,12 @@ class GameEngine:
                 source_spellboost_count=source_spellboost_count,
                 source_cost=source_cost,
             )
+            if played_event is not None:
+                frame.held_activation_events.append(played_event)
+            self._continue_effects()
+        else:
+            if played_event is not None:
+                self._dispatch_card_listeners(played_event)
 
     def _play_spell(
         self,
@@ -3979,1270 +3819,6 @@ class GameEngine:
             "logs_tail": self.logs[-10:],
         }
 
-    def deterministic_fingerprint(self) -> dict[str, object]:
-        """Return a comparable full-state summary for replay diagnostics.
-
-        The fingerprint intentionally includes hidden state such as deck order
-        and RNG state. It is for engine tests and debugging, not RL
-        observations or public match info.
-        """
-        return {
-            "state": {
-                "active_player": self.state.active_player,
-                "first_player": self.state.first_player,
-                "mulligan_completed": tuple(self.state.mulligan_completed),
-                "turn": self.state.turn,
-                "phase": self.state.phase.value,
-                "winner": self.state.winner,
-                "resolution_steps": self.state.resolution_steps,
-                "next_entity_id": self.state.next_entity_id,
-                "next_death_sequence": self.state._next_death_sequence,
-                "next_follower_entry_sequence": (
-                    self.state._next_follower_entry_sequence
-                ),
-                "players": tuple(
-                    self._player_fingerprint(player)
-                    for player in self.state.players
-                ),
-                "event_queue": tuple(
-                    self._event_fingerprint(event)
-                    for event in self.state.event_queue
-                ),
-                "pending_choice": self._choice_fingerprint(
-                    self.state.pending_choice
-                ),
-                "effect_stack": tuple(
-                    self._effect_frame_fingerprint(frame)
-                    for frame in self.state.effect_stack
-                ),
-                "death_queue": tuple(
-                    self._death_batch_fingerprint(batch)
-                    for batch in self.state.death_queue
-                ),
-                "destroyed_followers": tuple(
-                    self._destroyed_follower_fingerprint(record)
-                    for record in self.state.destroyed_followers
-                ),
-                "destroyed_amulets": tuple(
-                    self._destroyed_amulet_fingerprint(record)
-                    for record in self.state.destroyed_amulets
-                ),
-                "follower_entries": tuple(
-                    self._follower_entry_fingerprint(record)
-                    for record in self.state.follower_entries
-                ),
-                "listener_activation_counts": tuple(
-                    sorted(self.state.listener_activation_counts.items())
-                ),
-                "listener_once_per_turn_used": tuple(
-                    sorted(self.state.listener_once_per_turn_used)
-                ),
-            },
-            "logs": tuple(self.logs),
-            "event_history": tuple(
-                self._event_fingerprint(event)
-                for event in self.event_history
-            ),
-            "placeholder_ability_events": tuple(
-                self._placeholder_event_fingerprint(event)
-                for event in self.placeholder_ability_events
-            ),
-            "rng_state": self.random.getstate(),
-            "internals": {
-                "death_causes": tuple(
-                    (entity_id, cause.value)
-                    for entity_id, cause in sorted(self._death_causes.items())
-                ),
-                "suspended_batch": self._death_batch_fingerprint(
-                    self._suspended_batch
-                ),
-                "suspended_record": self._death_record_fingerprint(
-                    self._suspended_record
-                ),
-                "suspended_lw_records": tuple(
-                    self._death_record_fingerprint(record)
-                    for record in self._suspended_lw_records
-                ),
-                "defer_last_words": self._defer_last_words,
-                "deferred_death_batches": tuple(
-                    (
-                        self._death_batch_fingerprint(batch),
-                        tuple(
-                            self._death_record_fingerprint(record)
-                            for record in records
-                        ),
-                    )
-                    for batch, records in self._deferred_death_batches
-                ),
-                "suspended_action": self._suspended_action,
-                "suspended_action_state": self._fingerprint_value(
-                    self._suspended_action_state
-                ),
-                "suspended_event_state": self._fingerprint_value(
-                    self._suspended_event_state
-                ),
-                "spellboost_pending": self._spellboost_pending,
-                "pending_spellboost_player": self._pending_spellboost_player,
-                "pending_spellboost_source_card_id": (
-                    self._pending_spellboost_source_card_id
-                ),
-                "pending_spellboost_source_entity_id": (
-                    self._pending_spellboost_source_entity_id
-                ),
-                "emblem_batches": tuple(
-                    (
-                        batch_id,
-                        self._fingerprint_value(batch),
-                    )
-                    for batch_id, batch in sorted(self._emblem_batches.items())
-                ),
-                "next_emblem_batch_id": self._next_emblem_batch_id,
-                "listener_batches": tuple(
-                    (
-                        batch_id,
-                        self._fingerprint_value(batch),
-                    )
-                    for batch_id, batch in sorted(self._listener_batches.items())
-                ),
-                "next_listener_batch_id": self._next_listener_batch_id,
-                "emblem_expiration_batches": tuple(
-                    (
-                        batch_id,
-                        self._fingerprint_value(batch),
-                    )
-                    for batch_id, batch in sorted(
-                        self._emblem_expiration_batches.items()
-                    )
-                ),
-                "next_emblem_expiration_batch_id": (
-                    self._next_emblem_expiration_batch_id
-                ),
-                "stabilizing": self._stabilizing,
-                "next_modifier_id": self._next_modifier_id,
-                "next_choice_request_id": self._next_choice_request_id,
-                "active_super_evolution_attack": (
-                    None
-                    if self._active_super_evolution_attack is None
-                    else (
-                        self._active_super_evolution_attack.controller,
-                        self._active_super_evolution_attack.attacker_id,
-                        self._active_super_evolution_attack.target_id,
-                        self._active_super_evolution_attack.attacker_card_id,
-                        self._active_super_evolution_attack.attacker_name,
-                        self._active_super_evolution_attack.bonus_resolved,
-                    )
-                ),
-            },
-        }
-
-    def _player_fingerprint(self, player: PlayerState) -> dict[str, object]:
-        fingerprint = {
-            "class_id": player.class_id,
-            "class_name": player.class_name,
-            "health": player.health,
-            "max_health": player.max_health,
-            "max_mana": player.max_mana,
-            "mana": player.mana,
-            "extra_pp_available": player.extra_pp_available,
-            "extra_pp_uses": player.extra_pp_uses,
-            "extra_pp_refresh_done": player.extra_pp_refresh_done,
-            "extra_pp_active_turn": player.extra_pp_active_turn,
-            "fatigue": player.fatigue,
-            "empty_deck_outcome": player.empty_deck_outcome.value,
-            "evolution_points": player.evolution_points,
-            "super_evolution_points": player.super_evolution_points,
-            "turns_started": player.turns_started,
-            "evolved_this_turn": player.evolved_this_turn,
-            "super_evolved_this_turn": player.super_evolved_this_turn,
-            "followers_evolved_this_match": player.followers_evolved_this_match,
-            "amulet_acted_this_turn": player.amulet_acted_this_turn,
-            "evidence_acted_this_turn": player.evidence_acted_this_turn,
-            "cards_played_this_turn": player.cards_played_this_turn,
-            "played_base_costs": sorted(player.played_base_costs),
-            "attacked_leader_this_turn": player.attacked_leader_this_turn,
-            "attacked_leader_last_turn": player.attacked_leader_last_turn,
-            "follower_attacks_this_turn": player.follower_attacks_this_turn,
-            "followers_destroyed_this_turn": (
-                player.followers_destroyed_this_turn
-            ),
-            "cooperation": player.cooperation,
-            "shadows": player.shadows,
-            "leader_barrier_charges": player.leader_barrier_charges,
-            "leader_damage_modifiers": tuple(
-                (
-                    modifier.modifier_id,
-                    modifier.amount,
-                    modifier.duration,
-                    modifier.expires_for_player,
-                    modifier.source_controller,
-                    modifier.source_entity_id,
-                    modifier.source_card_id,
-                    modifier.mode,
-                )
-                for modifier in player.leader_damage_modifiers
-            ),
-            "next_graveyard_sequence": player._next_graveyard_sequence,
-            "next_emblem_sequence": player._next_emblem_sequence,
-            "next_faith_sequence": player._next_faith_sequence,
-            "next_fusion_sequence": player._next_fusion_sequence,
-            "deck": tuple(
-                self._deck_card_fingerprint(card)
-                for card in player.deck
-            ),
-            "hand": tuple(
-                self._hand_card_fingerprint(card)
-                for card in player.hand
-            ),
-            "hand_entity_ids": tuple(player.hand_entity_ids),
-            "fusion_materials": tuple(
-                self._fusion_material_fingerprint(material)
-                for material in player.fusion_materials
-            ),
-            "board": tuple(
-                self._board_entity_fingerprint(entity)
-                for entity in player.board
-            ),
-            "graveyard": tuple(
-                self._graveyard_card_fingerprint(card)
-                for card in player.graveyard
-            ),
-            "banished": tuple(
-                self._card_fingerprint(card)
-                for card in player.banished
-            ),
-            "emblems": tuple(
-                self._emblem_instance_fingerprint(emblem)
-                for emblem in player.emblems
-            ),
-            "faiths": tuple(
-                self._faith_instance_fingerprint(faith)
-                for faith in player.faiths
-            ),
-        }
-        if self._extra_pp_is_pending(player):
-            fingerprint["extra_pp_pending"] = True
-        return fingerprint
-
-    def _card_fingerprint(
-        self,
-        card: CardDefinition | None,
-    ) -> tuple[object, ...] | None:
-        if card is None:
-            return None
-        return (
-            card.card_id,
-            card.card_set_id,
-            card.class_id,
-            card.class_name,
-            card.tribe_id,
-            card.tribe_name,
-            card.name,
-            card.cost,
-            card.card_type,
-            card.attack,
-            card.life,
-            tuple(sorted(card.keywords)),
-            card.support_level,
-            card.is_collectible,
-            tuple(
-                (
-                    effect.kind,
-                    effect.amount,
-                    effect.secondary_amount,
-                )
-                for effect in card.fanfare_effects
-            ),
-            tuple(sorted(ability.value for ability in card.ability_keywords)),
-        )
-
-    def _deck_card_fingerprint(
-        self,
-        card: CardDefinition | DeckCard,
-    ) -> object:
-        if not isinstance(card, DeckCard):
-            return self._card_fingerprint(card)
-        return {
-            "zone_type": "DeckCard",
-            "definition": self._card_fingerprint(card.definition),
-            "current_cost": card.current_cost,
-            "attack": card.attack,
-            "life": card.life,
-            "cost_modifiers": tuple(
-                self._cost_modifier_fingerprint(modifier)
-                for modifier in card.cost_modifiers
-            ),
-            "stat_modifiers": tuple(
-                self._stat_modifier_fingerprint(modifier)
-                for modifier in card.stat_modifiers
-            ),
-        }
-
-    def _hand_card_fingerprint(self, card) -> dict[str, object]:
-        if not isinstance(card, HandCard):
-            return {
-                "zone_type": type(card).__name__,
-                "definition": self._card_fingerprint(card),
-                "entity_id": None,
-            }
-        return {
-            "zone_type": "HandCard",
-            "last_words_removed": card.last_words_removed,
-            "definition": self._card_fingerprint(card.definition),
-            "entity_id": card.entity_id,
-            "current_cost": card.current_cost,
-            "spellboost_count": card.spellboost_count,
-            "spellboost_cost_reduction": card.spellboost_cost_reduction,
-            "cannot_be_played": card.cannot_be_played,
-            "origin": card.origin.value,
-            "source_origin": (
-                None if card.source_origin is None else card.source_origin.value
-            ),
-            "cost_modifiers": tuple(
-                self._cost_modifier_fingerprint(modifier)
-                for modifier in card.cost_modifiers
-            ),
-            "stat_modifiers": tuple(
-                self._stat_modifier_fingerprint(modifier)
-                for modifier in card.stat_modifiers
-            ),
-            "fused_material_ids": tuple(card.fused_material_ids),
-            "fusion_used_turn": card.fusion_used_turn,
-            "evolutions_while_in_hand": card.evolutions_while_in_hand,
-            "union_burst_gauge_bonus": card.union_burst_gauge_bonus,
-            "effective_keywords": tuple(sorted(card.effective_keywords)),
-            "printed_keyword_overrides": tuple(
-                sorted(card.printed_keyword_overrides)
-            ),
-            "permanent_keywords": tuple(sorted(card.permanent_keywords)),
-            "temporary_keywords": tuple(
-                (
-                    modifier.keyword,
-                    modifier.duration,
-                    modifier.expires_for_player,
-                )
-                for modifier in card.temporary_keywords
-            ),
-            "removed_keywords": tuple(sorted(card.removed_keywords)),
-            "temporary_keyword_removals": tuple(
-                (
-                    modifier.keyword,
-                    modifier.duration,
-                    modifier.expires_for_player,
-                )
-                for modifier in card.temporary_keyword_removals
-            ),
-            "granted_last_words": tuple(
-                tuple(
-                    self._operation_fingerprint(operation)
-                    for operation in granted_ability
-                )
-                for granted_ability in card.granted_last_words
-            ),
-            "effect_destroy_immunity": card.effect_destroy_immunity,
-        }
-
-    def _board_entity_fingerprint(
-        self,
-        entity: BoardCard,
-    ) -> dict[str, object]:
-        base = {
-            "zone_type": type(entity).__name__,
-            "definition": self._card_fingerprint(entity.definition),
-            "entity_id": entity.entity_id,
-            "origin": entity.origin.value,
-            "source_origin": (
-                None if entity.source_origin is None else entity.source_origin.value
-            ),
-            "fused_material_ids": tuple(entity.fused_material_ids),
-        }
-        if isinstance(entity, Unit):
-            base.update({
-                "attack": entity.attack,
-                "health": entity.health,
-                "max_health": entity.max_health,
-                "base_attack": entity.base_attack,
-                "base_health": entity.base_health,
-                "can_attack": entity.can_attack,
-                "attacks_remaining": entity.attacks_remaining,
-                "attacks_per_turn": entity.attacks_per_turn,
-                "attack_capacity_modifiers": tuple(
-                    (
-                        modifier.attacks_per_turn,
-                        modifier.duration,
-                        modifier.expires_for_player,
-                    )
-                    for modifier in entity.attack_capacity_modifiers
-                ),
-                "evolved": entity.evolved,
-                "super_evolved": entity.super_evolved,
-                "super_evolved_turn": entity.super_evolved_turn,
-                "rush_only": entity.rush_only,
-                "barrier_charges": entity.barrier_charges,
-                "ambush_active": entity.ambush_active,
-                "summoned_this_turn": entity.summoned_this_turn,
-                "permanent_keywords": tuple(sorted(entity.permanent_keywords)),
-                "temporary_keywords": tuple(
-                    self._keyword_modifier_fingerprint(modifier)
-                    for modifier in entity.temporary_keywords
-                ),
-                "removed_keywords": tuple(sorted(entity.removed_keywords)),
-                "temporary_keyword_removals": tuple(
-                    self._keyword_removal_fingerprint(modifier)
-                    for modifier in entity.temporary_keyword_removals
-                ),
-                "stat_modifiers": tuple(
-                    self._stat_modifier_fingerprint(modifier)
-                    for modifier in entity.stat_modifiers
-                ),
-                "attack_restrictions": tuple(
-                    self._attack_restriction_fingerprint(modifier)
-                    for modifier in entity.attack_restrictions
-                ),
-                "targeting_restrictions": tuple(
-                    self._targeting_restriction_fingerprint(modifier)
-                    for modifier in entity.targeting_restrictions
-                ),
-                "printed_abilities_removed": entity.printed_abilities_removed,
-                "last_words_removed": entity.last_words_removed,
-                "granted_last_words": tuple(
-                    tuple(
-                        self._operation_fingerprint(operation)
-                        for operation in granted_ability
-                    )
-                    for granted_ability in entity.granted_last_words
-                ),
-                "effect_destroy_immunity": entity.effect_destroy_immunity,
-                "turn_end_destroy_timings": tuple(
-                    sorted(
-                        timing.value
-                        for timing in entity.turn_end_destroy_timings
-                    )
-                ),
-                "turn_end_banish_timings": tuple(
-                    sorted(
-                        timing.value
-                        for timing in entity.turn_end_banish_timings
-                    )
-                ),
-                "granted_turn_end_abilities": tuple(
-                    (
-                        ability.timing.value,
-                        tuple(
-                            self._operation_fingerprint(operation)
-                            for operation in ability.operations
-                        ),
-                    )
-                    for ability in entity.granted_turn_end_abilities
-                ),
-                "random_choice_history": tuple(
-                    sorted(entity.random_choice_history.items())
-                ),
-            })
-        elif isinstance(entity, Amulet):
-            base.update({
-                "countdown": entity.countdown,
-                "play_mode_id": entity.play_mode_id,
-                "earth_sigil_count": entity.earth_sigil_count,
-                "evidence_count": entity.evidence_count,
-                "entered_turn": entity.entered_turn,
-                "activated_turn": entity.activated_turn,
-                "pending_destroy": entity.pending_destroy,
-            })
-        return base
-
-    def _fusion_material_fingerprint(
-        self,
-        material: FusionMaterial,
-    ) -> tuple[object, ...]:
-        return (
-            self._card_fingerprint(material.definition),
-            material.entity_id,
-            material.owner,
-            material.consumed_sequence,
-            material.fused_into_entity_id,
-            material.origin.value,
-            None if material.source_origin is None else material.source_origin.value,
-            material.inherited_material_ids,
-        )
-
-    def _graveyard_card_fingerprint(
-        self,
-        card: GraveyardCard,
-    ) -> tuple[object, ...]:
-        return (
-            self._card_fingerprint(card.definition),
-            card.entity_id,
-            card.owner,
-            card.entered_sequence,
-            card.entry_cause,
-            card.derived,
-            card.origin.value,
-            card.token,
-            None if card.source_origin is None else card.source_origin.value,
-        )
-
-    def _destroyed_follower_fingerprint(
-        self,
-        record: DestroyedFollowerRecord,
-    ) -> tuple[object, ...]:
-        return (
-            self._card_fingerprint(record.definition),
-            record.owner,
-            record.death_sequence,
-            record.cause.value,
-            record.derived,
-            record.token,
-            record.origin.value,
-            None if record.source_origin is None else record.source_origin.value,
-            record.destroyed_turn,
-        )
-
-    def _destroyed_amulet_fingerprint(
-        self,
-        record: DestroyedAmuletRecord,
-    ) -> tuple[object, ...]:
-        return (
-            self._card_fingerprint(record.definition),
-            record.owner,
-            record.death_sequence,
-            record.cause.value,
-            record.derived,
-            record.token,
-            record.origin.value,
-            None if record.source_origin is None else record.source_origin.value,
-            record.destroyed_turn,
-            record.play_mode_id,
-            record.summon_countdown,
-        )
-
-    def _follower_entry_fingerprint(
-        self,
-        record: FollowerEntryRecord,
-    ) -> tuple[object, ...]:
-        return (
-            self._card_fingerprint(record.definition),
-            record.owner,
-            record.entry_sequence,
-            record.entered_turn,
-            record.entry_cause,
-        )
-
-    def _event_fingerprint(self, event: GameEvent) -> tuple[object, ...]:
-        return (
-            event.type.value,
-            event.player_index,
-            event.source_id,
-            event.target_id,
-            event.amount,
-            self._fingerprint_value(event.metadata),
-            event.listener_sources,
-            event.emblem_sources,
-        )
-
-    def _choice_fingerprint(
-        self,
-        request: ChoiceRequest | None,
-    ) -> dict[str, object] | None:
-        if request is None:
-            return None
-        return {
-            "player_index": request.player_index,
-            "prompt": request.prompt,
-            "continuation_id": request.continuation_id,
-            "choice_kind": request.choice_kind.value,
-            "request_id": request.request_id,
-            "target_count": request.target_count,
-            "allow_duplicate_targets": request.allow_duplicate_targets,
-            "selected_options": tuple(
-                (
-                    option.option_id,
-                    option.label,
-                    option.entity_id,
-                    option.leader_player_index,
-                )
-                for option in request.selected_options
-            ),
-            "options": tuple(
-                (
-                    option.option_id,
-                    option.label,
-                    option.entity_id,
-                    option.leader_player_index,
-                )
-                for option in request.options
-            ),
-        }
-
-    def _effect_frame_fingerprint(
-        self,
-        frame: EffectFrame,
-    ) -> dict[str, object]:
-        return {
-            "controller": frame.controller,
-            "source_card_id": frame.source_card_id,
-            "source_name": frame.source_name,
-            "source_entity_id": frame.source_entity_id,
-            "source_card": self._card_fingerprint(frame.source_card),
-            "source_snapshot": self._fingerprint_value(frame.source_snapshot),
-            "source_spellboost_count": frame.source_spellboost_count,
-            "source_cost": frame.source_cost,
-            "distributed_value": frame.distributed_value,
-            "operations": tuple(
-                self._operation_fingerprint(operation)
-                for operation in frame.operations
-            ),
-            "fusion_materials": tuple(
-                self._fusion_material_fingerprint(material)
-                for material in frame.fusion_materials
-            ),
-            "label": frame.label,
-            "next_index": frame.next_index,
-            "pending_target_id": frame.pending_target_id,
-            "pending_target_ids": tuple(frame.pending_target_ids),
-            "move_source_to_graveyard": frame.move_source_to_graveyard,
-            "all_target_ids": tuple(frame._all_target_ids),
-            "all_target_index": frame._all_target_index,
-            "defer_stabilize": frame.defer_stabilize,
-            "auto_resolve_choices": frame.auto_resolve_choices,
-            "hand_source_entity_id": frame._hand_source_entity_id,
-            "hand_source_origin": self._fingerprint_value(
-                frame._hand_source_origin
-            ),
-            "hand_source_origin_parent": self._fingerprint_value(
-                frame._hand_source_origin_parent
-            ),
-            "target_bindings": self._fingerprint_value(frame._target_bindings),
-            "target_binding_operations": self._fingerprint_value(
-                frame._target_binding_operations
-            ),
-            "target_binding_snapshots": self._fingerprint_value(
-                frame._target_binding_snapshots
-            ),
-            "decision_meta": self._fingerprint_value(frame._decision_meta),
-            "emblem_batch_id": frame.emblem_batch_id,
-            "emblem_activation_owner": frame.emblem_activation_owner,
-            "emblem_activation_entity_id": frame.emblem_activation_entity_id,
-            "emblem_activation_trigger_index": (
-                frame.emblem_activation_trigger_index
-            ),
-            "listener_batch_id": frame.listener_batch_id,
-            "listener_activation_owner": frame.listener_activation_owner,
-            "listener_activation_zone": frame.listener_activation_zone,
-            "listener_activation_entity_id": (
-                frame.listener_activation_entity_id
-            ),
-            "listener_activation_card_id": frame.listener_activation_card_id,
-            "listener_activation_definition_index": (
-                frame.listener_activation_definition_index
-            ),
-            "listener_activation_count": frame.listener_activation_count,
-            "event_source_entity_id": frame.event_source_entity_id,
-            "event_source_base_cost": frame.event_source_base_cost,
-            "attack_target_entity_id": frame.attack_target_entity_id,
-            "emblem_expiration_batch_id": frame.emblem_expiration_batch_id,
-            "expiring_emblem_owner": frame.expiring_emblem_owner,
-            "expiring_emblem_entity_id": frame.expiring_emblem_entity_id,
-        }
-
-    def _operation_fingerprint(
-        self,
-        operation: EffectOperation,
-    ) -> tuple[object, ...]:
-        return (
-            operation.kind.value,
-            operation.target.value,
-            operation.amount,
-            operation.secondary_amount,
-            operation.card_id,
-            operation.card_ids,
-            operation.shuffle,
-            (
-                None
-                if operation.empty_deck_outcome is None
-                else operation.empty_deck_outcome.value
-            ),
-            operation.emblem_id,
-            operation.keyword,
-            operation.keywords,
-            operation.restriction,
-            tuple(
-                self._condition_fingerprint(condition)
-                for condition in operation.conditions
-            ),
-            self._expression_fingerprint(operation.amount_expr),
-            self._expression_fingerprint(operation.secondary_expr),
-            None if operation.mode is None else operation.mode.value,
-            operation.leader_damage_mode.value,
-            operation.duration.value,
-            operation.set_attack,
-            operation.set_health,
-            operation.target_key,
-            operation.bind_successful_targets,
-            operation.condition_target_key,
-            tuple(
-                self._operation_fingerprint(nested)
-                for nested in operation.earth_rite_operations
-            ),
-            tuple(
-                self._operation_fingerprint(nested)
-                for nested in operation.necromancy_operations
-            ),
-            operation.faith_id,
-            operation.faith_ability_id,
-            operation.faith_trigger,
-            operation.faith_stacking,
-            tuple(
-                self._operation_fingerprint(nested)
-                for nested in operation.faith_operations
-            ),
-            operation.graveyard_cost_max,
-            operation.graveyard_cost_min,
-            operation.graveyard_follower_only,
-            operation.graveyard_card_type,
-            self._deck_filter_fingerprint(operation.deck_filter),
-            self._expression_fingerprint(operation.deck_filter_cost_expr),
-            self._board_filter_fingerprint(operation.board_filter),
-            tuple(
-                self._operation_fingerprint(nested)
-                for nested in operation.then_operations
-            ),
-            tuple(
-                self._operation_fingerprint(nested)
-                for nested in operation.else_operations
-            ),
-            tuple(
-                (
-                    option.option_id,
-                    option.label,
-                    tuple(
-                        self._condition_fingerprint(condition)
-                        for condition in option.conditions
-                    ),
-                    tuple(
-                        self._operation_fingerprint(nested)
-                        for nested in option.operations
-                    ),
-                )
-                for option in operation.choose_one_options
-            ),
-            operation.choose_count,
-            operation.optional_prompt,
-            tuple(
-                self._operation_fingerprint(nested)
-                for nested in operation.optional_operations
-            ),
-            tuple(
-                self._operation_fingerprint(nested)
-                for nested in operation.repeat_operations
-            ),
-            tuple(
-                self._operation_fingerprint(nested)
-                for nested in operation.granted_operations
-            ),
-            tuple(
-                (
-                    option.option_id,
-                    option.label,
-                    tuple(
-                        self._operation_fingerprint(nested)
-                        for nested in option.operations
-                    ),
-                )
-                for option in operation.random_choice_options
-            ),
-            tuple(
-                tuple(
-                    self._operation_fingerprint(nested)
-                    for nested in bucket
-                )
-                for bucket in operation.random_distribution_operations
-            ),
-            operation.random_choice_history_key,
-            operation.emblem_remove_mode,
-            operation.requires_target,
-            operation.requires_full_target_count,
-            operation.target_count,
-            self._expression_fingerprint(operation.target_count_expr),
-            operation.allow_duplicate_targets,
-            operation.exclude_source,
-            operation.exclude_attack_target,
-            operation.exclude_bound_key,
-            self._hand_filter_fingerprint(operation.hand_filter),
-            self._hand_filter_fingerprint(operation.history_filter),
-            operation.distinct_card_names,
-            operation.highest_base_cost_only,
-            operation.include_leader,
-            (
-                None
-                if operation.candidate_extreme is None
-                else operation.candidate_extreme.value
-            ),
-            (
-                None
-                if operation.turn_end_destroy_timing is None
-                else operation.turn_end_destroy_timing.value
-            ),
-            (
-                None
-                if operation.turn_end_banish_timing is None
-                else operation.turn_end_banish_timing.value
-            ),
-            (
-                None
-                if operation.turn_end_ability_timing is None
-                else operation.turn_end_ability_timing.value
-            ),
-        )
-
-    def _condition_fingerprint(
-        self,
-        condition: Condition,
-    ) -> tuple[object, ...]:
-        return (
-            condition.type.value,
-            condition.value,
-            condition.keyword,
-            condition.card_type,
-            self._board_filter_fingerprint(condition.board_filter),
-            self._hand_filter_fingerprint(condition.card_filter),
-            tuple(
-                self._condition_fingerprint(nested)
-                for nested in condition.conditions
-            ),
-        )
-
-    def _expression_fingerprint(
-        self,
-        expression: ValueExpression | None,
-    ) -> tuple[object, ...] | None:
-        if expression is None:
-            return None
-        return (
-            expression.type.value,
-            expression.value,
-            expression.binding_key,
-            self._hand_filter_fingerprint(expression.card_filter),
-            self._board_filter_fingerprint(expression.board_filter),
-            tuple(
-                self._expression_fingerprint(value)
-                for value in expression.values
-            ),
-        )
-
-    def _deck_filter_fingerprint(
-        self,
-        deck_filter: DeckFilter | None,
-    ) -> tuple[object, ...] | None:
-        if deck_filter is None:
-            return None
-        return (
-            deck_filter.card_type,
-            deck_filter.class_id,
-            deck_filter.class_name,
-            deck_filter.cost_min,
-            deck_filter.cost_max,
-            deck_filter.use_base_cost,
-            deck_filter.costs,
-            deck_filter.card_id,
-            deck_filter.card_ids,
-            deck_filter.card_name,
-            deck_filter.tribe_id,
-            deck_filter.tribe_name,
-            deck_filter.life_min,
-            deck_filter.life_max,
-        ) + ((deck_filter.ability_filter,) if deck_filter.ability_filter else ())
-
-    def _board_filter_fingerprint(
-        self,
-        board_filter,
-    ) -> tuple[object, ...] | None:
-        if board_filter is None:
-            return None
-        return (
-            board_filter.card_type,
-            board_filter.class_id,
-            board_filter.class_name,
-            board_filter.cost_min,
-            board_filter.cost_max,
-            board_filter.card_id,
-            board_filter.card_name,
-            board_filter.tribe_id,
-            board_filter.tribe_name,
-            board_filter.exclude_tribe_name,
-            board_filter.evolved,
-            board_filter.super_evolved,
-            board_filter.damaged,
-            board_filter.attacked_this_turn,
-            board_filter.keyword,
-        )
-
-    def _hand_filter_fingerprint(
-        self,
-        hand_filter: HandFilter | None,
-    ) -> tuple[object, ...] | None:
-        if hand_filter is None:
-            return None
-        return (
-            hand_filter.card_type,
-            hand_filter.class_id,
-            hand_filter.class_name,
-            hand_filter.cost_min,
-            hand_filter.cost_max,
-            hand_filter.card_id,
-            hand_filter.exclude_card_ids,
-            hand_filter.card_name,
-            hand_filter.tribe_id,
-            hand_filter.tribe_name,
-            hand_filter.keyword,
-        )
-
-    def _death_batch_fingerprint(
-        self,
-        batch: DeathBatch | None,
-    ) -> tuple[object, ...] | None:
-        if batch is None:
-            return None
-        return (
-            batch.batch_id,
-            tuple(
-                self._death_record_fingerprint(record)
-                for record in batch.records
-            ),
-        )
-
-    def _death_record_fingerprint(
-        self,
-        record: DeathRecord | None,
-    ) -> tuple[object, ...] | None:
-        if record is None:
-            return None
-        return (
-            record.owner,
-            record.entity_id,
-            record.card_id,
-            record.card_name,
-            record.card_type,
-            self._card_fingerprint(record.definition),
-            record.cause.value,
-            record.source_player,
-            record.source_entity_id,
-            record.board_position,
-            record.allows_last_words,
-            tuple(sorted(record.effective_keywords)),
-            record.attack,
-            record.health,
-            record.evolved,
-            record.super_evolved,
-            tuple(
-                self._operation_fingerprint(operation)
-                for operation in record.granted_last_words
-            ),
-        )
-
-    def _emblem_instance_fingerprint(
-        self,
-        emblem,
-    ) -> dict[str, object]:
-        return {
-            "emblem_id": emblem.emblem_id,
-            "definition": self._emblem_definition_fingerprint(
-                emblem.definition
-            ),
-            "entity_id": emblem.entity_id,
-            "controller": emblem.controller,
-            "created_sequence": emblem.created_sequence,
-            "countdown": emblem.countdown,
-            "countdown_before": emblem.countdown_before,
-            "activation_counts": tuple(
-                sorted(emblem.activation_counts.items())
-            ),
-            "random_choice_history": tuple(
-                sorted(emblem.random_choice_history.items())
-            ),
-            "once_per_turn_used": tuple(sorted(emblem._once_per_turn_used)),
-        }
-
-    def _faith_instance_fingerprint(
-        self,
-        faith: FaithInstance,
-    ) -> tuple[object, ...]:
-        return (
-            faith.faith_id,
-            faith.source_card_id,
-            faith.entity_id,
-            faith.controller,
-            faith.created_sequence,
-            faith.value,
-            faith.definition.initial_value,
-            tuple(
-                (
-                    trigger.trigger.value,
-                    trigger.amount,
-                    (
-                        None
-                        if trigger.event_filter is None
-                        else (
-                            trigger.event_filter.card_type,
-                            trigger.event_filter.class_id,
-                            trigger.event_filter.class_name,
-                            trigger.event_filter.tribe_id,
-                            trigger.event_filter.tribe_name,
-                            trigger.event_filter.cost_min,
-                            trigger.event_filter.cost_max,
-                            trigger.event_filter.current_costs,
-                            trigger.event_filter.card_id,
-                            trigger.event_filter.card_name,
-                            trigger.event_filter.keyword,
-                            trigger.event_filter.enhanced,
-                            trigger.event_filter.cost_changed,
-                        )
-                    ),
-                )
-                for trigger in faith.definition.triggers
-            ),
-            tuple(
-                (
-                    ability.ability_id,
-                    ability.trigger.value,
-                    ability.granted_sequence,
-                    tuple(
-                        self._operation_fingerprint(operation)
-                        for operation in ability.operations
-                    ),
-                )
-                for ability in faith.granted_abilities
-            ),
-            faith._next_granted_ability_sequence,
-            faith.mode_selection_bonus,
-        )
-
-    def _emblem_definition_fingerprint(
-        self,
-        definition,
-    ) -> tuple[object, ...]:
-        return (
-            definition.emblem_id,
-            definition.source_card_id,
-            definition.stacking.value,
-            definition.countdown,
-            tuple(
-                (
-                    trigger.trigger,
-                    tuple(
-                        self._operation_fingerprint(operation)
-                        for operation in trigger.operations
-                    ),
-                    tuple(
-                        self._condition_fingerprint(condition)
-                        for condition in trigger.conditions
-                    ),
-                    None if trigger.turn_scope is None else trigger.turn_scope.value,
-                    None if trigger.event_scope is None else trigger.event_scope.value,
-                    trigger.once_per_turn,
-                    trigger.max_activations,
-                    (
-                        None
-                        if trigger.event_filter is None
-                        else (
-                            trigger.event_filter.card_type,
-                            trigger.event_filter.class_id,
-                            trigger.event_filter.class_name,
-                            trigger.event_filter.tribe_id,
-                            trigger.event_filter.tribe_name,
-                            trigger.event_filter.cost_min,
-                            trigger.event_filter.cost_max,
-                            trigger.event_filter.current_costs,
-                            trigger.event_filter.card_id,
-                            trigger.event_filter.card_name,
-                            trigger.event_filter.keyword,
-                            trigger.event_filter.enhanced,
-                            trigger.event_filter.cost_changed,
-                        )
-                    ),
-                )
-                for trigger in definition.triggers
-            ),
-            tuple(
-                self._operation_fingerprint(operation)
-                for operation in definition.on_gain
-            ),
-            tuple(
-                self._operation_fingerprint(operation)
-                for operation in definition.on_expire
-            ),
-            tuple(
-                self._operation_fingerprint(operation)
-                for operation in definition.last_words
-            ),
-            tuple(sorted(passive.value for passive in definition.passives)),
-        )
-
-    def _cost_modifier_fingerprint(
-        self,
-        modifier: CostModifier,
-    ) -> tuple[object, ...]:
-        return (
-            modifier.modifier_id,
-            modifier.mode,
-            modifier.amount,
-            modifier.duration,
-            modifier.expires_for_player,
-        )
-
-    def _keyword_modifier_fingerprint(
-        self,
-        modifier,
-    ) -> tuple[object, ...]:
-        return (
-            modifier.keyword,
-            modifier.duration,
-            modifier.expires_for_player,
-        )
-
-    def _keyword_removal_fingerprint(
-        self,
-        modifier,
-    ) -> tuple[object, ...]:
-        return (
-            modifier.keyword,
-            modifier.duration,
-            modifier.expires_for_player,
-            modifier.restore_barrier_charge,
-            modifier.restore_ambush,
-        )
-
-    def _stat_modifier_fingerprint(
-        self,
-        modifier: StatModifier,
-    ) -> tuple[object, ...]:
-        return (
-            modifier.modifier_id,
-            modifier.attack_delta,
-            modifier.health_delta,
-            modifier.duration,
-            modifier.expires_for_player,
-        )
-
-    def _attack_restriction_fingerprint(
-        self,
-        modifier,
-    ) -> tuple[object, ...]:
-        return (
-            modifier.restriction.value,
-            modifier.duration,
-            modifier.expires_for_player,
-        )
-
-    def _targeting_restriction_fingerprint(
-        self,
-        modifier,
-    ) -> tuple[object, ...]:
-        return (
-            modifier.restriction.value,
-            modifier.duration,
-            modifier.expires_for_player,
-        )
-
-    def _placeholder_event_fingerprint(
-        self,
-        event: PlaceholderAbilityEvent,
-    ) -> tuple[object, ...]:
-        return (
-            event.turn,
-            event.player_index,
-            event.card_id,
-            event.card_name,
-            event.ability.value,
-            event.event.value,
-        )
-
-    def _fingerprint_value(self, value):
-        if value is None or isinstance(value, (str, int, float, bool)):
-            return value
-        if isinstance(value, Enum):
-            return value.value
-        if isinstance(value, CardDefinition):
-            return self._card_fingerprint(value)
-        if isinstance(value, GameEvent):
-            return self._event_fingerprint(value)
-        if isinstance(value, EffectOperation):
-            return self._operation_fingerprint(value)
-        if isinstance(value, BoundTargetSnapshot):
-            return (
-                value.entity_id,
-                value.controller,
-                value.zone,
-                value.card_id,
-                value.card_type,
-                value.card_name,
-                value.cost,
-                value.attack,
-                self._card_fingerprint(value.definition),
-            )
-        if isinstance(value, SourceStateSnapshot):
-            return (
-                value.entity_id,
-                value.controller,
-                value.card_id,
-                value.card_type,
-                value.attack,
-                value.health,
-                value.evolved,
-                value.super_evolved,
-                tuple(sorted(value.effective_keywords)),
-            )
-        if isinstance(value, Condition):
-            return self._condition_fingerprint(value)
-        if isinstance(value, ValueExpression):
-            return self._expression_fingerprint(value)
-        if isinstance(value, EffectFrame):
-            return self._effect_frame_fingerprint(value)
-        if isinstance(value, ChoiceRequest):
-            return self._choice_fingerprint(value)
-        if isinstance(value, ChoiceOption):
-            return (
-                value.option_id,
-                value.label,
-                value.entity_id,
-                value.leader_player_index,
-            )
-        if isinstance(value, DeathBatch):
-            return self._death_batch_fingerprint(value)
-        if isinstance(value, DeathRecord):
-            return self._death_record_fingerprint(value)
-        if isinstance(value, DestroyedFollowerRecord):
-            return self._destroyed_follower_fingerprint(value)
-        if isinstance(value, DestroyedAmuletRecord):
-            return self._destroyed_amulet_fingerprint(value)
-        if isinstance(value, FollowerEntryRecord):
-            return self._follower_entry_fingerprint(value)
-        if isinstance(value, GraveyardCard):
-            return self._graveyard_card_fingerprint(value)
-        if isinstance(value, HandCard):
-            return self._hand_card_fingerprint(value)
-        if isinstance(value, (Unit, Amulet)):
-            return self._board_entity_fingerprint(value)
-        if isinstance(value, (list, tuple)):
-            return tuple(self._fingerprint_value(item) for item in value)
-        if isinstance(value, (set, frozenset)):
-            return tuple(
-                sorted(
-                    (
-                        self._fingerprint_value(item)
-                        for item in value
-                    ),
-                    key=repr,
-                )
-            )
-        if isinstance(value, dict):
-            return tuple(
-                (
-                    self._fingerprint_value(key),
-                    self._fingerprint_value(item),
-                )
-                for key, item in sorted(value.items(), key=lambda pair: repr(pair[0]))
-            )
-        return repr(value)
 
     def _step(self) -> None:
         self.state.resolution_steps += 1
@@ -6118,7 +4694,11 @@ class GameEngine:
                     held_events = frame.held_activation_events
                     frame.held_activation_events = []
                     for held_event in held_events:
-                        self._emit(held_event)
+                        if held_event.type is EventType.CARD_PLAYED:
+                            # The play was already recorded. Only the delayed listeners remain.
+                            self._dispatch_card_listeners(held_event)
+                        else:
+                            self._emit(held_event)
                     self._resolve_event_queue()
                 if frame.defer_stabilize:
                     self._stabilize()
@@ -6359,375 +4939,386 @@ class GameEngine:
                     return
 
             if frame.pending_target_ids:
-                target_ids = tuple(frame.pending_target_ids)
-                frame.pending_target_ids.clear()
-                pending_snapshots = frame._decision_meta.pop(
-                    "pending_target_snapshots",
-                    None,
+                self._resolve_selected_targets(frame, operation)
+                continue
+
+            if is_all_target(operation.target) and not frame.defer_stabilize:
+                self._resolve_all_targets(frame, operation, condition_state)
+                continue
+
+            self._resolve_remaining_target(frame, operation, condition_state)
+
+    def _resolve_selected_targets(self, frame: EffectFrame, operation: EffectOperation) -> None:
+        target_ids = tuple(frame.pending_target_ids)
+        frame.pending_target_ids.clear()
+        pending_snapshots = frame._decision_meta.pop(
+            "pending_target_snapshots",
+            None,
+        )
+        output_binding = _operation_produces_output_binding(operation)
+        if operation.target_key and not output_binding:
+            self._bind_targets(
+                frame,
+                operation.target_key,
+                target_ids,
+                operation,
+                snapshots=pending_snapshots,
+            )
+        frame.defer_stabilize = True
+        legal_target_ids: list[int] = []
+        legal_snapshots: list[BoundTargetSnapshot] = []
+        for selected_index, selected_target_id in enumerate(target_ids):
+            if not self._target_id_still_legal(
+                operation,
+                frame,
+                selected_target_id,
+            ):
+                self._log(
+                    frame.controller,
+                    f"已选目标 {selected_target_id} 已不再合法，跳过",
                 )
-                output_binding = _operation_produces_output_binding(operation)
-                if operation.target_key and not output_binding:
+                continue
+            legal_target_ids.append(selected_target_id)
+            if pending_snapshots is not None and not output_binding:
+                legal_snapshots.append(pending_snapshots[selected_index])
+            self._checked_execute(
+                operation,
+                frame,
+                selected_target_id,
+            )
+        frame.defer_stabilize = False
+        if (
+            operation.target_key
+            and not output_binding
+            and len(legal_target_ids) != len(target_ids)
+        ):
+            self._bind_targets(
+                frame,
+                operation.target_key,
+                tuple(legal_target_ids),
+                operation,
+                snapshots=(
+                    tuple(legal_snapshots)
+                    if pending_snapshots is not None
+                    else None
+                ),
+            )
+        frame.next_index += 1
+        self._resolve_event_queue()
+        self._stabilize()
+        return
+
+    def _resolve_all_targets(self, frame: EffectFrame, operation: EffectOperation, condition_state: PartialConditionResult) -> None:
+        if (
+            operation.target
+            is TargetKind.ALL_ENEMY_UNITS_AND_LEADER
+        ):
+            target_ids = tuple(
+                entity.entity_id
+                for entity in self.players[
+                    1 - frame.controller
+                ].board
+                if isinstance(entity, Unit)
+            ) + (_leader_target_id(1 - frame.controller),)
+            frame.defer_stabilize = True
+            for simultaneous_target_id in target_ids:
+                if (
+                    simultaneous_target_id >= 0
+                    and not any(
+                        entity.entity_id
+                        == simultaneous_target_id
+                        for entity in self.players[
+                            1 - frame.controller
+                        ].board
+                    )
+                ):
+                    continue
+                self._checked_execute(
+                    operation,
+                    frame,
+                    simultaneous_target_id,
+                )
+            frame.defer_stabilize = False
+            frame.next_index += 1
+            self._resolve_event_queue()
+            self._stabilize()
+            return
+        if operation.target is TargetKind.ALL_OWN_EMBLEMS:
+            target_ids = tuple(
+                emblem.entity_id
+                for emblem in self.players[frame.controller].emblems
+                if emblem.countdown is not None
+                and (
+                    operation.emblem_id is None
+                    or emblem.emblem_id == operation.emblem_id
+                )
+            )
+            if not target_ids:
+                frame.next_index += 1
+                return
+            frame.defer_stabilize = True
+            for emblem_entity_id in target_ids:
+                if not any(
+                    emblem.entity_id == emblem_entity_id
+                    for emblem in self.players[frame.controller].emblems
+                ):
+                    continue
+                self._checked_execute(
+                    operation,
+                    frame,
+                    emblem_entity_id,
+                )
+            frame.defer_stabilize = False
+            frame.next_index += 1
+            self._resolve_event_queue()
+            self._stabilize()
+            return
+        if operation.target is TargetKind.ALL_LEADERS:
+            target_ids = leader_target_ids(
+                operation,
+                frame.controller,
+                self.players,
+            )
+            frame.defer_stabilize = True
+            for leader_target_id in target_ids:
+                self._checked_execute(
+                    operation, frame, leader_target_id
+                )
+            frame.defer_stabilize = False
+            frame.next_index += 1
+            self._resolve_event_queue()
+            self._stabilize()
+            return
+        if operation.target in {
+            TargetKind.ALL_OWN_HAND,
+            TargetKind.ALL_ENEMY_HAND,
+        }:
+            target_ids = [
+                card.entity_id
+                for card in hand_candidates(
+                    operation,
+                    frame.controller,
+                    self.players,
+                    source_entity_id=frame.source_entity_id,
+                )
+            ]
+            if not target_ids:
+                frame.next_index += 1
+                return
+            frame.defer_stabilize = True
+            for hand_entity_id in target_ids:
+                self._checked_execute(
+                    operation, frame, hand_entity_id
+                )
+            frame.defer_stabilize = False
+            frame.next_index += 1
+            return
+        candidates = target_candidates(
+            operation,
+            frame.controller,
+            self.players,
+            source_entity_id=frame.source_entity_id,
+        )
+        if (
+            condition_state is PartialConditionResult.DEPENDS_ON_TARGET
+        ):
+            candidates = [
+                entity
+                for entity in candidates
+                if self._target_conditions_met(
+                    operation.conditions,
+                    entity,
+                    frame.controller,
+                    source_entity_id=frame.source_entity_id,
+                    source_fusion_count=len(frame.fusion_materials),
+                )
+            ]
+        if not candidates:
+            frame.next_index += 1
+            return
+        frame.defer_stabilize = True
+        for entity in candidates:
+            if entity.entity_id not in [e.entity_id for board in [self.players[p].board for p in (0, 1)] for e in board]:
+                continue
+            self._checked_execute(operation, frame, entity.entity_id)
+        self._resolve_event_queue()
+        self._stabilize()
+        frame.defer_stabilize = False
+        frame.next_index += 1
+        return
+
+    def _resolve_remaining_target(self, frame: EffectFrame, operation: EffectOperation, condition_state: PartialConditionResult) -> None:
+        pending_snapshots = None
+        if is_random_target(operation.target) and frame.pending_target_id is None:
+            if operation.target in {
+                TargetKind.RANDOM_OWN_HAND,
+                TargetKind.RANDOM_ENEMY_HAND,
+            }:
+                hand_cards = hand_candidates(
+                    operation,
+                    frame.controller,
+                    self.players,
+                    source_entity_id=frame.source_entity_id,
+                )
+                chosen_hand = (
+                    self.random.choice(hand_cards) if hand_cards else None
+                )
+                if chosen_hand is None:
+                    frame.next_index += 1
+                    return
+                target_id = chosen_hand.entity_id
+                self._checked_execute(operation, frame, target_id)
+                frame.next_index += 1
+                self._resolve_event_queue()
+                self._stabilize()
+                return
+            candidates = target_candidates(
+                operation,
+                frame.controller,
+                self.players,
+                source_entity_id=frame.source_entity_id,
+            )
+            if (
+                condition_state is PartialConditionResult.DEPENDS_ON_TARGET
+            ):
+                candidates = [
+                    entity
+                    for entity in candidates
+                    if self._target_conditions_met(
+                        operation.conditions,
+                        entity,
+                        frame.controller,
+                        source_entity_id=frame.source_entity_id,
+                        source_fusion_count=len(frame.fusion_materials),
+                    )
+                ]
+            if operation.exclude_bound_key:
+                excluded = frame._target_bindings.get(operation.exclude_bound_key, ())
+                candidates = [x for x in candidates if x.entity_id not in excluded]
+            if (
+                operation.exclude_attack_target
+                and frame.attack_target_entity_id is not None
+            ):
+                candidates = [
+                    entity
+                    for entity in candidates
+                    if entity.entity_id != frame.attack_target_entity_id
+                ]
+            if operation.target in {
+                TargetKind.RANDOM_ENEMY_UNIT_OR_LEADER,
+                TargetKind.RANDOM_ANY_UNIT_OR_LEADER,
+            }:
+                target_ids = [entity.entity_id for entity in candidates]
+                if (
+                    operation.target
+                    is TargetKind.RANDOM_ENEMY_UNIT_OR_LEADER
+                ):
+                    target_ids.append(
+                        _leader_target_id(1 - frame.controller)
+                    )
+                else:
+                    target_ids.extend((
+                        _leader_target_id(frame.controller),
+                        _leader_target_id(1 - frame.controller),
+                    ))
+            else:
+                target_ids = [entity.entity_id for entity in candidates]
+            target_count = self._resolved_target_count(operation, frame)
+            if target_count <= 0 or not target_ids:
+                frame.next_index += 1
+                return
+            if not operation.allow_duplicate_targets:
+                target_count = min(target_count, len(target_ids))
+            if target_count == 1:
+                target_id = self.random.choice(target_ids)
+            elif operation.allow_duplicate_targets:
+                selected_target_ids = tuple(
+                    self.random.choice(target_ids)
+                    for _ in range(target_count)
+                )
+            else:
+                selected_target_ids = tuple(
+                    self.random.sample(target_ids, target_count)
+                )
+            if target_count > 1:
+                if operation.target_key:
                     self._bind_targets(
                         frame,
                         operation.target_key,
-                        target_ids,
+                        selected_target_ids,
                         operation,
-                        snapshots=pending_snapshots,
                     )
                 frame.defer_stabilize = True
-                legal_target_ids: list[int] = []
-                legal_snapshots: list[BoundTargetSnapshot] = []
-                for selected_index, selected_target_id in enumerate(target_ids):
-                    if not self._target_id_still_legal(
-                        operation,
-                        frame,
-                        selected_target_id,
+                for selected_target_id in selected_target_ids:
+                    if (
+                        not _is_leader_target_id(selected_target_id)
+                        and not any(
+                            entity.entity_id == selected_target_id
+                            for player in self.players
+                            for entity in player.board
+                        )
                     ):
                         self._log(
                             frame.controller,
-                            f"已选目标 {selected_target_id} 已不再合法，跳过",
+                            f"随机目标 {selected_target_id} 已离场，跳过",
                         )
                         continue
-                    legal_target_ids.append(selected_target_id)
-                    if pending_snapshots is not None and not output_binding:
-                        legal_snapshots.append(pending_snapshots[selected_index])
                     self._checked_execute(
                         operation,
                         frame,
                         selected_target_id,
                     )
                 frame.defer_stabilize = False
-                if (
-                    operation.target_key
-                    and not output_binding
-                    and len(legal_target_ids) != len(target_ids)
-                ):
-                    self._bind_targets(
-                        frame,
-                        operation.target_key,
-                        tuple(legal_target_ids),
-                        operation,
-                        snapshots=(
-                            tuple(legal_snapshots)
-                            if pending_snapshots is not None
-                            else None
-                        ),
-                    )
                 frame.next_index += 1
                 self._resolve_event_queue()
                 self._stabilize()
-                continue
-
-            if is_all_target(operation.target) and not frame.defer_stabilize:
-                if (
-                    operation.target
-                    is TargetKind.ALL_ENEMY_UNITS_AND_LEADER
-                ):
-                    target_ids = tuple(
-                        entity.entity_id
-                        for entity in self.players[
-                            1 - frame.controller
-                        ].board
-                        if isinstance(entity, Unit)
-                    ) + (_leader_target_id(1 - frame.controller),)
-                    frame.defer_stabilize = True
-                    for simultaneous_target_id in target_ids:
-                        if (
-                            simultaneous_target_id >= 0
-                            and not any(
-                                entity.entity_id
-                                == simultaneous_target_id
-                                for entity in self.players[
-                                    1 - frame.controller
-                                ].board
-                            )
-                        ):
-                            continue
-                        self._checked_execute(
-                            operation,
-                            frame,
-                            simultaneous_target_id,
-                        )
-                    frame.defer_stabilize = False
-                    frame.next_index += 1
-                    self._resolve_event_queue()
-                    self._stabilize()
-                    continue
-                if operation.target is TargetKind.ALL_OWN_EMBLEMS:
-                    target_ids = tuple(
-                        emblem.entity_id
-                        for emblem in self.players[frame.controller].emblems
-                        if emblem.countdown is not None
-                        and (
-                            operation.emblem_id is None
-                            or emblem.emblem_id == operation.emblem_id
-                        )
-                    )
-                    if not target_ids:
-                        frame.next_index += 1
-                        continue
-                    frame.defer_stabilize = True
-                    for emblem_entity_id in target_ids:
-                        if not any(
-                            emblem.entity_id == emblem_entity_id
-                            for emblem in self.players[frame.controller].emblems
-                        ):
-                            continue
-                        self._checked_execute(
-                            operation,
-                            frame,
-                            emblem_entity_id,
-                        )
-                    frame.defer_stabilize = False
-                    frame.next_index += 1
-                    self._resolve_event_queue()
-                    self._stabilize()
-                    continue
-                if operation.target is TargetKind.ALL_LEADERS:
-                    target_ids = leader_target_ids(
-                        operation,
-                        frame.controller,
-                        self.players,
-                    )
-                    frame.defer_stabilize = True
-                    for leader_target_id in target_ids:
-                        self._checked_execute(
-                            operation, frame, leader_target_id
-                        )
-                    frame.defer_stabilize = False
-                    frame.next_index += 1
-                    self._resolve_event_queue()
-                    self._stabilize()
-                    continue
-                if operation.target in {
-                    TargetKind.ALL_OWN_HAND,
-                    TargetKind.ALL_ENEMY_HAND,
-                }:
-                    target_ids = [
-                        card.entity_id
-                        for card in hand_candidates(
-                            operation,
-                            frame.controller,
-                            self.players,
-                            source_entity_id=frame.source_entity_id,
-                        )
-                    ]
-                    if not target_ids:
-                        frame.next_index += 1
-                        continue
-                    frame.defer_stabilize = True
-                    for hand_entity_id in target_ids:
-                        self._checked_execute(
-                            operation, frame, hand_entity_id
-                        )
-                    frame.defer_stabilize = False
-                    frame.next_index += 1
-                    continue
-                candidates = target_candidates(
-                    operation,
-                    frame.controller,
-                    self.players,
-                    source_entity_id=frame.source_entity_id,
-                )
-                if (
-                    condition_state is PartialConditionResult.DEPENDS_ON_TARGET
-                ):
-                    candidates = [
-                        entity
-                        for entity in candidates
-                        if self._target_conditions_met(
-                            operation.conditions,
-                            entity,
-                            frame.controller,
-                            source_entity_id=frame.source_entity_id,
-                            source_fusion_count=len(frame.fusion_materials),
-                        )
-                    ]
-                if not candidates:
-                    frame.next_index += 1
-                    continue
-                frame.defer_stabilize = True
-                for entity in candidates:
-                    if entity.entity_id not in [e.entity_id for board in [self.players[p].board for p in (0, 1)] for e in board]:
-                        continue
-                    self._checked_execute(operation, frame, entity.entity_id)
-                self._resolve_event_queue()
-                self._stabilize()
-                frame.defer_stabilize = False
-                frame.next_index += 1
-                continue
-
-            pending_snapshots = None
-            if is_random_target(operation.target) and frame.pending_target_id is None:
-                if operation.target in {
-                    TargetKind.RANDOM_OWN_HAND,
-                    TargetKind.RANDOM_ENEMY_HAND,
-                }:
-                    hand_cards = hand_candidates(
-                        operation,
-                        frame.controller,
-                        self.players,
-                        source_entity_id=frame.source_entity_id,
-                    )
-                    chosen_hand = (
-                        self.random.choice(hand_cards) if hand_cards else None
-                    )
-                    if chosen_hand is None:
-                        frame.next_index += 1
-                        continue
-                    target_id = chosen_hand.entity_id
-                    self._checked_execute(operation, frame, target_id)
-                    frame.next_index += 1
-                    self._resolve_event_queue()
-                    self._stabilize()
-                    continue
-                candidates = target_candidates(
-                    operation,
-                    frame.controller,
-                    self.players,
-                    source_entity_id=frame.source_entity_id,
-                )
-                if (
-                    condition_state is PartialConditionResult.DEPENDS_ON_TARGET
-                ):
-                    candidates = [
-                        entity
-                        for entity in candidates
-                        if self._target_conditions_met(
-                            operation.conditions,
-                            entity,
-                            frame.controller,
-                            source_entity_id=frame.source_entity_id,
-                            source_fusion_count=len(frame.fusion_materials),
-                        )
-                    ]
-                if operation.exclude_bound_key:
-                    excluded = frame._target_bindings.get(operation.exclude_bound_key, ())
-                    candidates = [x for x in candidates if x.entity_id not in excluded]
-                if (
-                    operation.exclude_attack_target
-                    and frame.attack_target_entity_id is not None
-                ):
-                    candidates = [
-                        entity
-                        for entity in candidates
-                        if entity.entity_id != frame.attack_target_entity_id
-                    ]
-                if operation.target in {
-                    TargetKind.RANDOM_ENEMY_UNIT_OR_LEADER,
-                    TargetKind.RANDOM_ANY_UNIT_OR_LEADER,
-                }:
-                    target_ids = [entity.entity_id for entity in candidates]
-                    if (
-                        operation.target
-                        is TargetKind.RANDOM_ENEMY_UNIT_OR_LEADER
-                    ):
-                        target_ids.append(
-                            _leader_target_id(1 - frame.controller)
-                        )
-                    else:
-                        target_ids.extend((
-                            _leader_target_id(frame.controller),
-                            _leader_target_id(1 - frame.controller),
-                        ))
-                else:
-                    target_ids = [entity.entity_id for entity in candidates]
-                target_count = self._resolved_target_count(operation, frame)
-                if target_count <= 0 or not target_ids:
-                    frame.next_index += 1
-                    continue
-                if not operation.allow_duplicate_targets:
-                    target_count = min(target_count, len(target_ids))
-                if target_count == 1:
-                    target_id = self.random.choice(target_ids)
-                elif operation.allow_duplicate_targets:
-                    selected_target_ids = tuple(
-                        self.random.choice(target_ids)
-                        for _ in range(target_count)
-                    )
-                else:
-                    selected_target_ids = tuple(
-                        self.random.sample(target_ids, target_count)
-                    )
-                if target_count > 1:
-                    if operation.target_key:
-                        self._bind_targets(
-                            frame,
-                            operation.target_key,
-                            selected_target_ids,
-                            operation,
-                        )
-                    frame.defer_stabilize = True
-                    for selected_target_id in selected_target_ids:
-                        if (
-                            not _is_leader_target_id(selected_target_id)
-                            and not any(
-                                entity.entity_id == selected_target_id
-                                for player in self.players
-                                for entity in player.board
-                            )
-                        ):
-                            self._log(
-                                frame.controller,
-                                f"随机目标 {selected_target_id} 已离场，跳过",
-                            )
-                            continue
-                        self._checked_execute(
-                            operation,
-                            frame,
-                            selected_target_id,
-                        )
-                    frame.defer_stabilize = False
-                    frame.next_index += 1
-                    self._resolve_event_queue()
-                    self._stabilize()
-                    continue
+                return
+        else:
+            # Only a selected-target operation consumes the pending target.
+            # Implicit/self/all/random operations compute their own target,
+            # so they must not clear it; otherwise a targeted 策动 whose
+            # choice operation is preceded by e.g. "destroy self" would lose
+            # its confirmed target and re-prompt (handoff 0010, Guild).
+            if is_choice_target(operation.target):
+                target_id = frame.pending_target_id
+                frame.pending_target_id = None
             else:
-                # Only a selected-target operation consumes the pending target.
-                # Implicit/self/all/random operations compute their own target,
-                # so they must not clear it; otherwise a targeted 策动 whose
-                # choice operation is preceded by e.g. "destroy self" would lose
-                # its confirmed target and re-prompt (handoff 0010, Guild).
-                if is_choice_target(operation.target):
-                    target_id = frame.pending_target_id
-                    frame.pending_target_id = None
-                else:
-                    target_id = None
-                pending_snapshots = frame._decision_meta.pop(
-                    "pending_target_snapshots",
-                    None,
-                )
+                target_id = None
+            pending_snapshots = frame._decision_meta.pop(
+                "pending_target_snapshots",
+                None,
+            )
 
-            if (
-                operation.target_key
-                and not _operation_produces_output_binding(operation)
-            ):
-                if target_id is None:
+        if (
+            operation.target_key
+            and not _operation_produces_output_binding(operation)
+        ):
+            if target_id is None:
+                raise IllegalCommand(
+                    "target_key requires a resolved board or hand entity"
+                )
+            if pending_snapshots is None:
+                try:
+                    self._find_board_entity(target_id)
+                except IllegalCommand as exc:
                     raise IllegalCommand(
                         "target_key requires a resolved board or hand entity"
-                    )
-                if pending_snapshots is None:
-                    try:
-                        self._find_board_entity(target_id)
-                    except IllegalCommand as exc:
-                        raise IllegalCommand(
-                            "target_key requires a resolved board or hand entity"
-                        ) from exc
-                self._bind_targets(
-                    frame,
-                    operation.target_key,
-                    (target_id,),
-                    operation,
-                    snapshots=pending_snapshots,
-                )
-            self._checked_execute(operation, frame, target_id)
-            frame.next_index += 1
-            # A selected effect may make a board entity state-based dead.
-            # Remove it before a suspended event (for example, the following
-            # Super-Evolve event) is allowed to generate another target choice.
-            self._stabilize()
-            self._resolve_event_queue()
-            self._stabilize()
+                    ) from exc
+            self._bind_targets(
+                frame,
+                operation.target_key,
+                (target_id,),
+                operation,
+                snapshots=pending_snapshots,
+            )
+        self._checked_execute(operation, frame, target_id)
+        frame.next_index += 1
+        # A selected effect may make a board entity state-based dead.
+        # Remove it before a suspended event (for example, the following
+        # Super-Evolve event) is allowed to generate another target choice.
+        self._stabilize()
+        self._resolve_event_queue()
+        self._stabilize()
 
     def _try_spellboost_hand(self) -> None:
         if self.state.pending_choice is not None or self.terminated:
@@ -6742,7 +5333,7 @@ class GameEngine:
 
         player = self.players[player_index]
         for hand_card in player.hand:
-            if isinstance(hand_card, HandCard):
+            if isinstance(hand_card, HandCard) and self.rulebook.tracks_spellboost(hand_card.card_id):
                 hand_card.apply_spellboost(amount)
                 self._emit(
                     GameEvent(
@@ -7441,7 +6032,7 @@ class GameEngine:
             controller=self._entity_owner(target_id),
             zone="board",
             card_id=entity.definition.card_id,
-            card_type=entity.definition.card_type,
+            card_type=entity.board_card_type,
             card_name=entity.definition.name,
             cost=entity.definition.cost,
             definition=entity.definition,
@@ -7655,6 +6246,7 @@ class GameEngine:
         unit.super_evolved = super_evolve
         unit.super_evolved_turn = self.turn if super_evolve else None
         previous_max_health = unit.max_health
+        previous_attack = unit.attack
         unit.base_attack += stat_bonus
         unit.base_health += stat_bonus
         unit._recompute_attack()
@@ -7663,6 +6255,24 @@ class GameEngine:
         if unit.attacks_remaining > 0:
             unit.can_attack = True
             unit.rush_only = not could_attack_leader
+
+        attack_gain = max(0, unit.attack - previous_attack)
+        health_gain = max(0, unit.max_health - previous_max_health)
+        if attack_gain or health_gain:
+            self._emit(GameEvent(
+                EventType.FOLLOWER_STATS_INCREASED,
+                owner,
+                source_id=unit.entity_id,
+                amount=attack_gain,
+                metadata={
+                    "source": unit,
+                    "card_id": unit.definition.card_id,
+                    "attack_delta": attack_gain,
+                    "health_delta": health_gain,
+                    "effect_source_card_id": unit.definition.card_id,
+                    "effect_source_entity_id": unit.entity_id,
+                },
+            ))
 
         player = self.players[owner]
         player.followers_evolved_this_match += 1
@@ -9363,3306 +7973,6 @@ class GameEngine:
         else:
             self._execute_effect(operation, frame, target_id)
 
-    def _execute_effect(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        player = self.players[frame.controller]
-        opponent = self.players[1 - frame.controller]
-        name = frame.source_name
-        if effect.kind is EffectKind.SELECT_TARGETS:
-            return
-        if effect.kind is EffectKind.DRAW:
-            draw_player = (
-                1 - frame.controller
-                if effect.target is TargetKind.ENEMY_LEADER
-                else frame.controller
-            )
-            drawn_snapshots: list[BoundTargetSnapshot] = []
-            for _ in range(effect.amount):
-                snapshot = self._draw(
-                    draw_player,
-                    reason=f"{name} {frame.label}抽牌",
-                )
-                if snapshot is not None:
-                    drawn_snapshots.append(snapshot)
-                if self.terminated:
-                    break
-            if effect.target_key:
-                self._bind_targets(
-                    frame,
-                    effect.target_key,
-                    tuple(snapshot.entity_id for snapshot in drawn_snapshots),
-                    effect,
-                    snapshots=tuple(drawn_snapshots),
-                )
-        elif effect.kind is EffectKind.DRAW_SUMMON_FOREST_FOLLOWER:
-            drawn = self._draw(frame.controller, reason=frame.source_name)
-            if drawn and drawn.definition.class_id == 1 and drawn.card_type == "随从":
-                self._execute_summon_from_hand(effect, frame, drawn.entity_id)
-        elif effect.kind is EffectKind.DRAW_FILTERED:
-            draw_player = (
-                1 - frame.controller
-                if effect.target is TargetKind.ENEMY_LEADER
-                else frame.controller
-            )
-            drawn_snapshots = []
-            drawn_card_names: set[str] = set()
-            for _ in range(effect.amount):
-                snapshot = self._draw_filtered(
-                    draw_player,
-                    deck_filter=effect.deck_filter,
-                    excluded_card_names=(
-                        frozenset(drawn_card_names)
-                        if effect.distinct_card_names
-                        else frozenset()
-                    ),
-                    reason=f"{name} {frame.label}抽牌",
-                )
-                if snapshot is not None:
-                    drawn_snapshots.append(snapshot)
-                    drawn_card_names.add(snapshot.card_name)
-            if effect.target_key:
-                self._bind_targets(
-                    frame,
-                    effect.target_key,
-                    tuple(snapshot.entity_id for snapshot in drawn_snapshots),
-                    effect,
-                    snapshots=tuple(drawn_snapshots),
-                )
-        elif effect.kind is EffectKind.HEAL_LEADER:
-            target_idx = (
-                _leader_index_from_target_id(target_id)
-                if _is_leader_target_id(target_id)
-                else frame.controller
-            )
-            target_player = self.players[target_idx]
-            before = target_player.health
-            target_player.health = min(
-                target_player.max_health,
-                target_player.health + effect.amount,
-            )
-            actual_heal = target_player.health - before
-            self._log(
-                frame.controller,
-                f"{name} {frame.label}回复 {actual_heal} 点生命"
-                f"（生命 {target_player.health}）",
-            )
-            if actual_heal > 0:
-                self._emit(GameEvent(
-                    EventType.LEADER_HEALED,
-                    target_idx,
-                    source_id=frame.source_entity_id,
-                    amount=actual_heal,
-                    metadata={"card_id": frame.source_card_id},
-                ))
-        elif effect.kind is EffectKind.HEAL_UNIT:
-            target = self._find_board_entity(target_id)
-            if not isinstance(target, Unit):
-                raise IllegalCommand("Heal target must be a follower")
-            before = target.health
-            target.health = min(target.max_health, target.health + effect.amount)
-            actual_heal = target.health - before
-            self._log(
-                frame.controller,
-                f"{name} {frame.label}回复 {target.definition.name} "
-                f"{actual_heal} 点生命（生命 {target.health}）",
-            )
-            if actual_heal > 0:
-                self._emit(
-                    GameEvent(
-                        EventType.FOLLOWER_HEALED,
-                        self._entity_owner(target.entity_id),
-                        source_id=frame.source_entity_id,
-                        target_id=target.entity_id,
-                        amount=actual_heal,
-                        metadata={
-                            "card_id": frame.source_card_id,
-                            "target": target,
-                        },
-                    )
-                )
-        elif effect.kind is EffectKind.HEAL_UNIT_AND_LEADER:
-            target = self._find_board_entity(target_id)
-            if not isinstance(target, Unit):
-                raise IllegalCommand("Heal target must be a follower")
-            unit_before = target.health
-            target.health = min(
-                target.max_health,
-                target.health + effect.amount,
-            )
-            actual_heal = target.health - unit_before
-            self._log(
-                frame.controller,
-                f"{name} {frame.label}回复 {target.definition.name} "
-                f"{actual_heal} 点生命（生命 {target.health}）",
-            )
-            if actual_heal > 0:
-                self._emit(
-                    GameEvent(
-                        EventType.FOLLOWER_HEALED,
-                        self._entity_owner(target.entity_id),
-                        source_id=frame.source_entity_id,
-                        target_id=target.entity_id,
-                        amount=actual_heal,
-                        metadata={
-                            "card_id": frame.source_card_id,
-                            "target": target,
-                        },
-                    )
-                )
-                leader = self.players[frame.controller]
-                leader_before = leader.health
-                leader.health = min(
-                    leader.max_health,
-                    leader.health + actual_heal,
-                )
-                leader_actual_heal = leader.health - leader_before
-                self._log(
-                    frame.controller,
-                    f"{name} {frame.label}回复主战者 "
-                    f"{leader_actual_heal} 点生命（生命 {leader.health}）",
-                )
-                if leader_actual_heal > 0:
-                    self._emit(
-                        GameEvent(
-                            EventType.LEADER_HEALED,
-                            frame.controller,
-                            source_id=frame.source_entity_id,
-                            amount=leader_actual_heal,
-                            metadata={"card_id": frame.source_card_id},
-                        )
-                    )
-        elif effect.kind is EffectKind.DAMAGE_LEADER:
-            target_idx = (
-                _leader_index_from_target_id(target_id)
-                if _is_leader_target_id(target_id)
-                else (
-                    1 - frame.controller
-                    if effect.target is TargetKind.ENEMY_LEADER
-                    else frame.controller
-                )
-            )
-            is_enemy = target_idx != frame.controller
-            self.apply_damage(None, None, effect.amount,
-                             DamageType.EFFECT if is_enemy else DamageType.ABILITY,
-                             frame.controller, target_player_index=target_idx)
-            target_player = self.players[target_idx]
-            target_name = "对方" if is_enemy else "己方"
-            self._log(
-                frame.controller,
-                f"{name} {frame.label}对{target_name}主战者造成 {effect.amount} 点伤害"
-                f"（生命 {target_player.health}）",
-            )
-        elif effect.kind is EffectKind.DAMAGE_UNIT:
-            if _is_leader_target_id(target_id):
-                target_idx = _leader_index_from_target_id(target_id)
-                self.apply_damage(
-                    None,
-                    None,
-                    effect.amount,
-                    DamageType.EFFECT,
-                    frame.controller,
-                    target_player_index=target_idx,
-                )
-                target_player = self.players[target_idx]
-                target_name = "己方" if target_idx == frame.controller else "对方"
-                self._log(
-                    frame.controller,
-                    f"{name} {frame.label}对{target_name}主战者造成 {effect.amount} 点伤害"
-                    f"（生命 {target_player.health}）",
-                )
-                return
-            target = self._find_board_entity(target_id)
-            if not isinstance(target, Unit):
-                raise IllegalCommand("Damage target must be a follower")
-            self.apply_damage(None, target, effect.amount, DamageType.EFFECT, frame.controller)
-        elif effect.kind is EffectKind.DISTRIBUTE_DAMAGE:
-            self._execute_distribute_damage(effect, frame)
-        elif effect.kind is EffectKind.SPEND_MANA:
-            if not 0 <= effect.amount <= player.mana:
-                raise IllegalCommand("invalid PP expenditure")
-            self._commit_extra_pp_for_cost(frame.controller, effect.amount)
-            player.mana -= effect.amount
-        elif effect.kind is EffectKind.RESTORE_MANA:
-            restored = min(
-                effect.amount,
-                self._effective_mana_cap(player) - player.mana,
-            )
-            player.mana += restored
-            self._log(
-                frame.controller,
-                f"{name} {frame.label}回复 {restored} 点能量",
-            )
-        elif effect.kind in {
-            EffectKind.RESTORE_EVOLUTION_POINTS,
-            EffectKind.RESTORE_SUPER_EVOLUTION_POINTS,
-        }:
-            is_super = effect.kind is EffectKind.RESTORE_SUPER_EVOLUTION_POINTS
-            attribute = (
-                "super_evolution_points" if is_super else "evolution_points"
-            )
-            maximum = (
-                self.config.starting_super_evolution_points
-                if is_super
-                else self.config.starting_evolution_points
-            )
-            before = getattr(player, attribute)
-            after = min(maximum, before + effect.amount)
-            restored = after - before
-            setattr(player, attribute, after)
-            self._emit(GameEvent(
-                (
-                    EventType.SUPER_EVOLUTION_POINTS_RESTORED
-                    if is_super
-                    else EventType.EVOLUTION_POINTS_RESTORED
-                ),
-                frame.controller,
-                source_id=frame.source_entity_id,
-                amount=restored,
-                metadata={
-                    "source_card_id": frame.source_card_id,
-                    "requested_amount": effect.amount,
-                    "before": before,
-                    "after": after,
-                    "maximum": maximum,
-                },
-            ))
-            resource_name = "超进化点" if is_super else "进化点"
-            self._log(
-                frame.controller,
-                f"{name} {frame.label}回复 {restored} 点{resource_name}",
-            )
-        elif effect.kind is EffectKind.CHANGE_MAX_MANA:
-            target_player_index = (
-                1 - frame.controller
-                if effect.target is TargetKind.ENEMY_LEADER
-                else frame.controller
-            )
-            target_player = self.players[target_player_index]
-            before_max = target_player.max_mana
-            before_mana = target_player.mana
-            target_player.max_mana = max(
-                0,
-                min(self.config.max_mana, before_max + effect.amount),
-            )
-            target_player.mana = min(
-                target_player.mana,
-                self._effective_mana_cap(target_player),
-            )
-            self._emit(GameEvent(
-                EventType.MAX_MANA_CHANGED,
-                target_player_index,
-                source_id=frame.source_entity_id,
-                metadata={
-                    "source_card_id": frame.source_card_id,
-                    "requested_amount": effect.amount,
-                    "applied_amount": target_player.max_mana - before_max,
-                    "before_max_mana": before_max,
-                    "after_max_mana": target_player.max_mana,
-                    "before_mana": before_mana,
-                    "after_mana": target_player.mana,
-                },
-            ))
-            self._log(
-                frame.controller,
-                f"{name} {frame.label}使能量上限由 {before_max} "
-                f"变为 {target_player.max_mana}",
-            )
-        elif effect.kind in {
-            EffectKind.SET_LEADER_MAX_HEALTH,
-            EffectKind.CHANGE_LEADER_MAX_HEALTH,
-        }:
-            target_player_index = (
-                1 - frame.controller
-                if effect.target is TargetKind.ENEMY_LEADER
-                else frame.controller
-            )
-            target_player = self.players[target_player_index]
-            previous_max = target_player.max_health
-            previous_health = target_player.health
-            target_player.max_health = (
-                effect.amount
-                if effect.kind is EffectKind.SET_LEADER_MAX_HEALTH
-                else max(1, previous_max + effect.amount)
-            )
-            target_player.health = min(
-                target_player.health,
-                target_player.max_health,
-            )
-            self._emit(GameEvent(
-                EventType.LEADER_MAX_HEALTH_CHANGED,
-                target_player_index,
-                source_id=frame.source_entity_id,
-                amount=target_player.max_health - previous_max,
-                metadata={
-                    "source_card_id": frame.source_card_id,
-                    "requested_amount": effect.amount,
-                    "applied_amount": target_player.max_health - previous_max,
-                    "previous_max_health": previous_max,
-                    "current_max_health": target_player.max_health,
-                    "previous_health": previous_health,
-                    "current_health": target_player.health,
-                },
-            ))
-            self._log(
-                frame.controller,
-                f"{name} {frame.label}使玩家 {target_player_index + 1} "
-                f"的生命值上限由 {previous_max} "
-                f"变为 {target_player.max_health}",
-            )
-        elif effect.kind is EffectKind.BUFF_UNIT:
-            target = (
-                self._find_board_entity(target_id)
-                if target_id is not None
-                else (
-                    self._find_board_entity(frame.source_entity_id)
-                    if frame.source_entity_id is not None
-                    else None
-                )
-            )
-            if not isinstance(target, Unit):
-                raise IllegalCommand("Buff target must be a follower")
-            modifier = StatModifier(
-                modifier_id=self._allocate_modifier_id(),
-                attack_delta=effect.amount,
-                health_delta=effect.secondary_amount,
-                duration=effect.duration.value,
-                expires_for_player=_expires_for_player(
-                    effect.duration,
-                    frame.controller,
-                    self.state.active_player,
-                ),
-            )
-            target.add_stat_modifier(modifier)
-            if effect.amount > 0 or effect.secondary_amount > 0:
-                owner = self._entity_owner(target.entity_id)
-                self._emit(
-                    GameEvent(
-                        EventType.FOLLOWER_STATS_INCREASED,
-                        owner,
-                        source_id=target.entity_id,
-                        amount=max(0, effect.amount),
-                        metadata={
-                            "source": target,
-                            "card_id": target.definition.card_id,
-                            "attack_delta": max(0, effect.amount),
-                            "health_delta": max(0, effect.secondary_amount),
-                            "effect_source_card_id": frame.source_card_id,
-                            "effect_source_entity_id": frame.source_entity_id,
-                        },
-                    )
-                )
-            if effect.amount < 0 or effect.secondary_amount < 0:
-                owner = self._entity_owner(target.entity_id)
-                self._emit(
-                    GameEvent(
-                        EventType.FOLLOWER_STATS_DECREASED,
-                        owner,
-                        source_id=target.entity_id,
-                        amount=max(
-                            0,
-                            -effect.amount,
-                            -effect.secondary_amount,
-                        ),
-                        metadata={
-                            "source": target,
-                            "card_id": target.definition.card_id,
-                            "attack_delta": min(0, effect.amount),
-                            "health_delta": min(
-                                0,
-                                effect.secondary_amount,
-                            ),
-                            "effect_source_card_id": frame.source_card_id,
-                            "effect_source_entity_id": (
-                                frame.source_entity_id
-                            ),
-                        },
-                    )
-                )
-            self._log(
-                frame.controller,
-                f"属性变化 {effect.amount}/{effect.secondary_amount}",
-            )
-        elif effect.kind is EffectKind.SWAP_HAND_STATS:
-            owner, card = self._find_hand_card_with_owner(frame.source_entity_id)
-            if owner != frame.controller or card.attack is None or card.life is None:
-                raise IllegalCommand("Stat swap requires a follower in your hand")
-            delta = card.life - card.attack
-            card.add_stat_modifier(StatModifier(
-                modifier_id=self._allocate_modifier_id(), attack_delta=delta,
-                health_delta=-delta, duration=effect.duration.value,
-            ))
-        elif effect.kind is EffectKind.BUFF_HAND_CARD:
-            owner, hand_card = self._find_hand_card_with_owner(target_id)
-            expected_owner = (
-                1 - frame.controller
-                if effect.target in {
-                    TargetKind.RANDOM_ENEMY_HAND,
-                    TargetKind.ALL_ENEMY_HAND,
-                }
-                else frame.controller
-            )
-            if owner != expected_owner:
-                raise IllegalCommand(
-                    "Hand stat buff target belongs to the wrong player"
-                )
-            if hand_card.card_type != "随从":
-                raise IllegalCommand("Hand stat buff target must be a follower")
-            modifier = StatModifier(
-                modifier_id=self._allocate_modifier_id(),
-                attack_delta=effect.amount,
-                health_delta=effect.secondary_amount,
-                duration=effect.duration.value,
-                expires_for_player=_expires_for_player(
-                    effect.duration,
-                    frame.controller,
-                    self.state.active_player,
-                ),
-            )
-            hand_card.add_stat_modifier(modifier)
-            if effect.amount > 0 or effect.secondary_amount > 0:
-                self._emit(
-                    GameEvent(
-                        EventType.HAND_FOLLOWER_STATS_INCREASED,
-                        owner,
-                        source_id=frame.source_entity_id,
-                        target_id=hand_card.entity_id,
-                        amount=max(0, effect.amount),
-                        metadata={
-                            "card_id": hand_card.card_id,
-                            "attack_delta": max(0, effect.amount),
-                            "health_delta": max(0, effect.secondary_amount),
-                            "effect_source_card_id": frame.source_card_id,
-                            "effect_source_entity_id": frame.source_entity_id,
-                        },
-                    )
-                )
-            self._log(
-                frame.controller,
-                f"手牌 {hand_card.name} 属性变化 "
-                f"{effect.amount}/{effect.secondary_amount}",
-            )
-        elif effect.kind is EffectKind.ADD_UNION_BURST_GAUGE:
-            owner, hand_card = self._find_hand_card_with_owner(target_id)
-            if owner != frame.controller:
-                raise IllegalCommand(
-                    "Union Burst gauge target must be in the controller's hand"
-                )
-            if not self.rulebook.union_bursts_for(hand_card.card_id):
-                return
-            before = hand_card.union_burst_gauge(
-                self.players[owner].turns_started
-            )
-            hand_card.union_burst_gauge_bonus += effect.amount
-            after = hand_card.union_burst_gauge(
-                self.players[owner].turns_started
-            )
-            self._emit(
-                GameEvent(
-                    EventType.UNION_BURST_GAUGE_CHANGED,
-                    owner,
-                    source_id=frame.source_entity_id,
-                    target_id=hand_card.entity_id,
-                    amount=effect.amount,
-                    metadata={
-                        "card_id": hand_card.card_id,
-                        "gauge_before": before,
-                        "gauge_after": after,
-                        "source_card_id": frame.source_card_id,
-                    },
-                )
-            )
-            self._log(
-                frame.controller,
-                f"手牌 {hand_card.name} 的奥义计量 +{effect.amount}",
-            )
-        elif effect.kind is EffectKind.DESTROY_SAME_NAME:
-            selected = self._find_board_entity(target_id)
-            for unit in tuple(self.players[1 - frame.controller].board):
-                if isinstance(unit, Unit) and unit.definition.name == selected.definition.name:
-                    self._attempt_effect_destroy_unit(
-                        unit, controller=frame.controller,
-                        source_entity_id=frame.source_entity_id,
-                        source_card_id=frame.source_card_id,
-                    )
-        elif effect.kind is EffectKind.DESTROY:
-            target = self._find_board_entity(target_id)
-            target_snapshot = (
-                self._bound_target_snapshot(target.entity_id)
-                if effect.bind_successful_targets
-                else None
-            )
-            if isinstance(target, Unit):
-                if not self._attempt_effect_destroy_unit(
-                    target,
-                    controller=frame.controller,
-                    source_entity_id=frame.source_entity_id,
-                    source_card_id=frame.source_card_id,
-                ):
-                    return
-            elif isinstance(target, Amulet):
-                if self._is_earth_sigil_amulet(target):
-                    self._emit(
-                        GameEvent(
-                            EventType.EARTH_SIGIL_DESTROY_PREVENTED,
-                            frame.controller,
-                            source_id=frame.source_entity_id,
-                            target_id=target.entity_id,
-                            metadata={"source_card_id": frame.source_card_id},
-                        )
-                    )
-                    self._log(
-                        frame.controller,
-                        f"{target.definition.name} 的土之印规则阻止了效果破坏",
-                    )
-                    return
-                target.pending_destroy = True
-            if effect.bind_successful_targets and target_snapshot is not None:
-                previous_ids = frame._target_bindings.get(
-                    effect.target_key,
-                    (),
-                )
-                previous_snapshots = frame._target_binding_snapshots.get(
-                    effect.target_key,
-                    (),
-                )
-                self._bind_targets(
-                    frame,
-                    effect.target_key,
-                    (*previous_ids, target.entity_id),
-                    effect,
-                    snapshots=(*previous_snapshots, target_snapshot),
-                )
-        elif effect.kind is EffectKind.SUMMON:
-            self._execute_summon(effect, frame)
-        elif effect.kind in {EffectKind.SUMMON_SOURCE_DEFINITION, EffectKind.SUMMON_EVENT_DEFINITION}:
-            definition_id = (frame.source_card_id if effect.kind is EffectKind.SUMMON_SOURCE_DEFINITION
-                             else frame.event_source_card_id)
-            if definition_id is not None:
-                self._execute_summon(replace(effect, kind=EffectKind.SUMMON, card_id=definition_id), frame)
-        elif effect.kind is EffectKind.SUMMON_COPY:
-            self._execute_summon_copy(effect, frame, target_id)
-        elif effect.kind is EffectKind.SUMMON_EXACT_COPY:
-            self._execute_summon_exact_copy(effect, frame, target_id)
-        elif effect.kind is EffectKind.SUMMON_HAND_COPY:
-            self._execute_summon_hand_copy(effect, frame, target_id)
-        elif effect.kind is EffectKind.SUMMON_FROM_HAND:
-            self._execute_summon_from_hand(effect, frame, target_id)
-        elif effect.kind is EffectKind.SUMMON_FROM_DECK:
-            self._execute_summon_from_deck(effect, frame)
-        elif effect.kind is EffectKind.SUMMON_DESTROYED_AMULETS:
-            self._execute_summon_destroyed_amulets(effect, frame)
-        elif effect.kind is EffectKind.BANISH:
-            self._execute_banish(target_id, frame)
-        elif effect.kind is EffectKind.BANISH_SAME_NAME:
-            self._execute_banish_same_name(effect, frame, target_id)
-        elif effect.kind is EffectKind.ADD_CARD:
-            self._execute_add_card(effect, frame)
-        elif effect.kind is EffectKind.ADD_CARD_TO_DECK:
-            self._execute_add_card_to_deck(effect, frame)
-        elif effect.kind is EffectKind.COPY_TO_HAND:
-            self._execute_copy_to_hand(effect, frame, target_id)
-        elif effect.kind is EffectKind.COPY_LEFTMOST_HAND_TO_HAND:
-            self._execute_copy_leftmost_hand_to_hand(effect, frame)
-        elif effect.kind is EffectKind.COPY_RANDOM_ENEMY_DECK_TO_HAND:
-            self._execute_copy_random_enemy_deck_to_hand(effect, frame)
-        elif effect.kind in {EffectKind.SHUFFLE_HIGHEST_DESTROYED, EffectKind.SUMMON_DISTINCT_DESTROYED}:
-            self._resolve_destroyed_copies(effect, frame)
-        elif effect.kind is EffectKind.COPY_DESTROYED_FOLLOWERS_TO_HAND:
-            self._execute_copy_destroyed_followers_to_hand(effect, frame)
-        elif effect.kind is EffectKind.REDRAW_HAND:
-            self._execute_redraw_hand(frame)
-        elif effect.kind is EffectKind.RETURN_TO_HAND:
-            self._execute_return_to_hand(target_id, frame)
-        elif effect.kind is EffectKind.RETURN_TO_DECK:
-            self._execute_return_to_deck(target_id, frame)
-        elif effect.kind is EffectKind.REDUCE_COUNTDOWN:
-            self._execute_reduce_countdown(effect, frame, target_id)
-        elif effect.kind is EffectKind.INCREASE_COUNTDOWN:
-            self._execute_increase_countdown(effect, frame, target_id)
-        elif effect.kind is EffectKind.DISCARD:
-            self._execute_discard(target_id, frame)
-        elif effect.kind is EffectKind.ADD_KEYWORD:
-            self._execute_keyword_change(effect, frame, target_id, add=True)
-        elif effect.kind is EffectKind.ADD_RANDOM_KEYWORDS:
-            self._execute_add_random_keywords(effect, frame, target_id)
-        elif effect.kind is EffectKind.GRANT_LAST_WORDS:
-            self._execute_grant_last_words(effect, frame, target_id)
-        elif effect.kind is EffectKind.GRANT_EFFECT_DESTROY_IMMUNITY:
-            self._execute_grant_effect_destroy_immunity(frame, target_id)
-        elif effect.kind is EffectKind.REMOVE_KEYWORD:
-            self._execute_keyword_change(effect, frame, target_id, add=False)
-        elif effect.kind is EffectKind.REMOVE_ALL_ABILITIES:
-            self._execute_remove_all_abilities(frame, target_id)
-        elif effect.kind is EffectKind.REMOVE_LAST_WORDS:
-            self._execute_remove_last_words(frame, target_id)
-        elif effect.kind is EffectKind.GRANT_ATTACKS_PER_TURN:
-            self._execute_grant_attacks_per_turn(effect, frame, target_id)
-        elif effect.kind is EffectKind.GRANT_TURN_END_DESTROY:
-            self._execute_grant_turn_end_destroy(effect, frame, target_id)
-        elif effect.kind is EffectKind.GRANT_TURN_END_BANISH:
-            self._execute_grant_turn_end_banish(effect, frame, target_id)
-        elif effect.kind is EffectKind.GRANT_TURN_END_ABILITY:
-            self._execute_grant_turn_end_ability(effect, frame, target_id)
-        elif effect.kind is EffectKind.ADD_LEADER_BARRIER:
-            self._execute_add_leader_barrier(effect, frame)
-        elif effect.kind is EffectKind.ADD_LEADER_DAMAGE_MODIFIER:
-            self._execute_add_leader_damage_modifier(effect, frame)
-        elif effect.kind is EffectKind.CHANGE_COST:
-            self._execute_change_cost(effect, frame, target_id)
-        elif effect.kind is EffectKind.CHANGE_DECK_COST:
-            self._execute_change_deck_cost(effect, frame)
-        elif effect.kind is EffectKind.BUFF_DECK_CARDS:
-            self._execute_buff_deck_cards(effect, frame)
-        elif effect.kind is EffectKind.REPLACE_DECK:
-            self._execute_replace_deck(effect, frame)
-        elif effect.kind is EffectKind.BANISH_LOWEST_COST_HAND:
-            self._banish_lowest_cost_hand(frame)
-        elif effect.kind is EffectKind.BANISH_DECK_DUPLICATES:
-            self._execute_banish_deck_duplicates(frame)
-        elif effect.kind is EffectKind.DISCARD_EVIDENCE_DAMAGE:
-            materials = [c.entity_id for c in self._hand_cards(frame.controller)
-                         if c.definition.tribe_id == 21 and c.definition.card_type == "护符"]
-            for entity_id in materials:
-                self._execute_discard(entity_id, frame)
-            if materials:
-                hit = EffectOperation(EffectKind.DAMAGE_UNIT, TargetKind.RANDOM_ENEMY_UNIT,
-                                      amount=effect.amount)
-                self._queue_effects_from_frame(frame, (hit,) * len(materials),
-                                               label=f"Evidence × {len(materials)}")
-        elif effect.kind is EffectKind.BANISH_DECK_FILTERED:
-            self._execute_banish_deck_filtered(effect, frame)
-        elif effect.kind is EffectKind.SET_EMPTY_DECK_OUTCOME:
-            self._execute_set_empty_deck_outcome(effect, frame)
-        elif effect.kind is EffectKind.TRANSFORM:
-            self._execute_transform(effect, frame, target_id)
-        elif effect.kind is EffectKind.TRANSFORM_BOARD_FROM_RANDOM_OWN_DECK:
-            self._execute_transform_board_from_random_own_deck(
-                effect,
-                frame,
-                target_id,
-            )
-        elif effect.kind is EffectKind.TRANSFORM_DECK_CARDS:
-            self._execute_transform_deck_cards(effect, frame)
-        elif effect.kind is EffectKind.TRANSFORM_HAND_FROM_RANDOM_ENEMY_DECK:
-            self._execute_transform_hand_from_random_enemy_deck(
-                effect,
-                frame,
-                target_id,
-            )
-        elif effect.kind is EffectKind.SET_STATS:
-            self._execute_set_stats(effect, frame, target_id)
-        elif effect.kind is EffectKind.EVOLVE_UNIT:
-            self._execute_evolve_unit(frame, target_id)
-        elif effect.kind is EffectKind.SUPER_EVOLVE_UNIT:
-            self._execute_super_evolve_unit(frame, target_id)
-        elif effect.kind is EffectKind.ADD_ATTACK_RESTRICTION:
-            self._execute_attack_restriction(effect, frame, target_id, add=True)
-        elif effect.kind is EffectKind.REMOVE_ATTACK_RESTRICTION:
-            self._execute_attack_restriction(effect, frame, target_id, add=False)
-        elif effect.kind is EffectKind.ADD_TARGETING_RESTRICTION:
-            self._execute_targeting_restriction(effect, frame, target_id, add=True)
-        elif effect.kind is EffectKind.REMOVE_TARGETING_RESTRICTION:
-            self._execute_targeting_restriction(effect, frame, target_id, add=False)
-        elif effect.kind is EffectKind.SPELLBOOST_HAND:
-            self._execute_spellboost_hand(effect, frame, target_id)
-        elif effect.kind is EffectKind.ADD_COMBO:
-            self._execute_add_combo(effect, frame)
-        elif effect.kind is EffectKind.ADD_SHADOWS:
-            self._execute_add_shadows(effect, frame)
-        elif effect.kind is EffectKind.CONSUME_EVIDENCE:
-            for evidence in self.players[frame.controller].board:
-                if isinstance(evidence, Amulet) and evidence.evidence_count:
-                    evidence.evidence_count = max(0, evidence.evidence_count - effect.amount)
-                    if not evidence.evidence_count:
-                        self._destroy_amulet(evidence, player_index=frame.controller)
-                    break
-        elif effect.kind is EffectKind.ADD_EARTH_SIGILS:
-            self._execute_add_earth_sigils(effect, frame)
-        elif effect.kind is EffectKind.EARTH_RITE:
-            self._execute_earth_rite(effect, frame)
-        elif effect.kind is EffectKind.CONSUME_FAITH:
-            self._execute_consume_faith(effect, frame)
-        elif effect.kind is EffectKind.GRANT_FAITH_ABILITY:
-            self._execute_grant_faith_ability(effect, frame)
-        elif effect.kind is EffectKind.GRANT_FAITH_MODE_SELECTION_BONUS:
-            self._execute_grant_faith_mode_selection_bonus(effect, frame)
-        elif effect.kind is EffectKind.RANDOM_CHOICE:
-            self._execute_random_choice(effect, frame)
-        elif effect.kind is EffectKind.RANDOM_DISTRIBUTE:
-            self._execute_random_distribute(effect, frame)
-        elif effect.kind is EffectKind.NECROMANCY:
-            self._execute_necromancy(effect, frame, target_id)
-        elif effect.kind is EffectKind.REANIMATE:
-            self._execute_reanimate(effect, frame, target_id)
-        elif effect.kind is EffectKind.SUMMON_FROM_GRAVEYARD:
-            self._execute_summon_from_graveyard(effect, frame, target_id)
-        elif effect.kind is EffectKind.RETURN_FROM_GRAVEYARD_TO_HAND:
-            self._execute_return_from_graveyard_to_hand(effect, frame, target_id)
-        elif effect.kind is EffectKind.BANISH_FROM_GRAVEYARD:
-            self._execute_banish_from_graveyard(effect, frame, target_id)
-        elif effect.kind in (EffectKind.GAIN_EMBLEM, EffectKind.ADD_EMBLEM):
-            self._execute_gain_emblem(effect, frame)
-        elif effect.kind is EffectKind.REMOVE_EMBLEM:
-            self._execute_remove_emblem(effect, frame)
-        elif effect.kind is EffectKind.REMOVE_ALL_EMBLEMS:
-            self._execute_remove_all_emblems(frame, target_id)
-        elif effect.kind is EffectKind.CONDITIONAL:
-            self._execute_conditional(effect, frame)
-        elif effect.kind is EffectKind.CHOOSE_ONE:
-            self._execute_choose_one(effect, frame)
-        elif effect.kind is EffectKind.OPTIONAL:
-            self._execute_optional(effect, frame)
-        elif effect.kind is EffectKind.TARGET_EXISTS:
-            self._execute_target_exists(effect, frame)
-        elif effect.kind is EffectKind.REPEAT:
-            self._execute_repeat(effect, frame)
-        elif effect.kind is EffectKind.REPLAY_SOURCE_FANFARE:
-            self._execute_replay_source_fanfare(frame, target_id)
-        else:
-            self._record_runtime_diagnostic(
-                "unsupported",
-                card_id=frame.source_card_id,
-                clause_id=self._runtime_clause_id(effect, frame),
-                detail=effect.kind.value,
-            )
-            self._log(
-                frame.controller,
-                f"[未实现效果] {name} {frame.label}: {effect.kind.value}",
-            )
-
-    def _execute_evolve_unit(
-        self,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        try:
-            target = self._find_board_entity(target_id)
-        except IllegalCommand:
-            return
-        if not isinstance(target, Unit) or target.evolved:
-            return
-        owner = self._entity_owner(target.entity_id)
-        if not self._apply_evolution_state(
-            target,
-            owner,
-            super_evolve=False,
-            cause="effect",
-            trigger_abilities=False,
-        ):
-            return
-        self._log(
-            frame.controller,
-            f"{frame.source_name} {frame.label}使 "
-            f"{target.definition.name} 进化，变为 "
-            f"{target.attack}/{target.health}",
-        )
-
-    def _execute_super_evolve_unit(
-        self,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        try:
-            target = self._find_board_entity(target_id)
-        except IllegalCommand:
-            return
-        if not isinstance(target, Unit) or target.evolved:
-            return
-        owner = self._entity_owner(target.entity_id)
-        if not self._apply_evolution_state(
-            target,
-            owner,
-            super_evolve=True,
-            cause="effect",
-            trigger_abilities=False,
-        ):
-            return
-        self._log(
-            frame.controller,
-            f"{frame.source_name} {frame.label}使 "
-            f"{target.definition.name} 超进化，变为 "
-            f"{target.attack}/{target.health}",
-        )
-
-    def _execute_add_combo(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        if effect.amount < 0:
-            raise IllegalCommand("add_combo amount must be non-negative")
-        player_index = (
-            1 - frame.controller
-            if effect.target is TargetKind.ENEMY_LEADER
-            else frame.controller
-        )
-        self._record_combo(
-            player_index,
-            effect.amount,
-            source_card_id=frame.source_card_id,
-            source_entity_id=frame.source_entity_id,
-            cause="effect",
-        )
-        if effect.amount:
-            owner_name = "对方" if player_index != frame.controller else "自己"
-            self._log(
-                frame.controller,
-                f"{frame.source_name} {frame.label}使{owner_name}的连击 +{effect.amount}",
-            )
-
-    def _execute_add_shadows(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        if effect.amount < 0:
-            raise IllegalCommand("add_shadows amount must be non-negative")
-        if effect.amount == 0:
-            return
-        player_index = (
-            1 - frame.controller
-            if effect.target is TargetKind.ENEMY_LEADER
-            else frame.controller
-        )
-        player = self.players[player_index]
-        before = player.shadows
-        player.add_shadows(effect.amount)
-        self._emit(
-            GameEvent(
-                EventType.SHADOWS_CHANGED,
-                player_index,
-                source_id=frame.source_entity_id,
-                amount=effect.amount,
-                metadata={
-                    "change": "gain",
-                    "shadows_before": before,
-                    "shadows_after": player.shadows,
-                    "source_card_id": frame.source_card_id,
-                    "target_player": player_index,
-                },
-            )
-        )
-        owner_name = "对方" if player_index != frame.controller else "自己"
-        self._log(
-            frame.controller,
-            f"{frame.source_name} {frame.label}使{owner_name}的墓场 +{effect.amount}",
-        )
-
-    def _execute_keyword_change(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-        *,
-        add: bool,
-    ) -> None:
-        if effect.keyword is None:
-            raise IllegalCommand(f"{effect.kind.value} requires a keyword")
-        resolved_id = (
-            (
-                frame.listener_activation_entity_id
-                if frame.listener_activation_zone == ListenerZone.HAND.value
-                else frame.source_entity_id
-            )
-            if effect.target is TargetKind.SELF
-            else target_id
-        )
-        hand_target: HandCard | None = None
-        hand_target_required = (
-            effect.target in {
-                TargetKind.OWN_HAND,
-                TargetKind.RANDOM_OWN_HAND,
-                TargetKind.RANDOM_ENEMY_HAND,
-                TargetKind.ALL_OWN_HAND,
-                TargetKind.ALL_ENEMY_HAND,
-            }
-            or (
-                effect.target is TargetKind.SELF
-                and frame.listener_activation_zone == ListenerZone.HAND.value
-            )
-        )
-        if hand_target_required or effect.target is TargetKind.PREVIOUS_TARGET:
-            try:
-                _, hand_target = self._find_hand_card_with_owner(resolved_id)
-            except IllegalCommand:
-                if hand_target_required:
-                    raise
-        expires_for_player = _expires_for_player(
-            effect.duration,
-            frame.controller,
-            self.state.active_player,
-        )
-        if hand_target is not None:
-            if hand_target.card_type != "随从":
-                raise IllegalCommand("Keyword target must be a follower")
-            if add:
-                hand_target.add_keyword(
-                    effect.keyword,
-                    duration=effect.duration.value,
-                    expires_for_player=expires_for_player,
-                )
-                verb = "获得"
-            else:
-                hand_target.remove_keyword(
-                    effect.keyword,
-                    duration=effect.duration.value,
-                    expires_for_player=expires_for_player,
-                )
-                verb = "失去"
-            self._log(
-                frame.controller,
-                f"手牌 {hand_target.name} {verb}关键词 {effect.keyword}",
-            )
-            return
-        target = self._find_board_entity(resolved_id)
-        if not isinstance(target, Unit):
-            raise IllegalCommand("Keyword target must be a follower")
-        if add:
-            target.add_keyword(
-                effect.keyword,
-                duration=effect.duration.value,
-                expires_for_player=expires_for_player,
-            )
-            verb = "获得"
-        else:
-            target.remove_keyword(
-                effect.keyword,
-                duration=effect.duration.value,
-                expires_for_player=expires_for_player,
-            )
-            verb = "失去"
-        self._log(
-            frame.controller,
-            f"{target.definition.name} {verb}关键词 {effect.keyword}",
-        )
-
-    def _execute_add_random_keywords(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        clause_id = self._runtime_clause_id(effect, frame)
-        if self.runtime_coverage is not None and clause_id is not None:
-            self.runtime_coverage.record_target(
-                clause_id,
-                "random_keyword",
-                candidate_count=len(effect.keywords),
-                random=True,
-                no_target=not effect.keywords,
-            )
-        if not effect.keywords or effect.amount > len(effect.keywords):
-            raise IllegalCommand(
-                "add_random_keywords requires enough keyword candidates"
-            )
-        selected = self.random.sample(effect.keywords, effect.amount)
-        for keyword in selected:
-            self._execute_keyword_change(
-                replace(
-                    effect,
-                    kind=EffectKind.ADD_KEYWORD,
-                    keyword=keyword,
-                    keywords=(),
-                ),
-                frame,
-                target_id,
-                add=True,
-            )
-
-    def _grantable_follower_target(
-        self,
-        target_id: int | None,
-    ) -> HandCard | Unit | None:
-        if target_id is None:
-            return None
-        try:
-            _, hand_card = self._find_hand_card_with_owner(target_id)
-            return hand_card if hand_card.card_type == "随从" else None
-        except IllegalCommand:
-            pass
-        try:
-            target = self._find_board_entity(target_id)
-        except IllegalCommand:
-            return None
-        return target if isinstance(target, Unit) else None
-
-    def _execute_grant_last_words(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        target = self._grantable_follower_target(target_id)
-        if target is None:
-            return
-        if not effect.granted_operations:
-            raise IllegalCommand("grant_last_words requires operations")
-        target.granted_last_words.append(effect.granted_operations)
-        self._emit(
-            GameEvent(
-                EventType.CARD_ABILITY_GRANTED,
-                frame.controller,
-                source_id=frame.source_entity_id,
-                target_id=target.entity_id,
-                metadata={
-                    "card_id": target.definition.card_id,
-                    "ability": "last_words",
-                    "zone": "hand" if isinstance(target, HandCard) else "board",
-                    "source_card_id": frame.source_card_id,
-                },
-            )
-        )
-        self._log(
-            frame.controller,
-            f"{target.definition.name} 获得谢幕曲",
-        )
-
-    def _execute_grant_effect_destroy_immunity(
-        self,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        target = self._grantable_follower_target(target_id)
-        if target is None:
-            return
-        target.effect_destroy_immunity = True
-        self._emit(
-            GameEvent(
-                EventType.CARD_ABILITY_GRANTED,
-                frame.controller,
-                source_id=frame.source_entity_id,
-                target_id=target.entity_id,
-                metadata={
-                    "card_id": target.definition.card_id,
-                    "ability": "cannot_be_destroyed_by_effects",
-                    "zone": "hand" if isinstance(target, HandCard) else "board",
-                    "source_card_id": frame.source_card_id,
-                },
-            )
-        )
-        self._log(frame.controller, f"{target.name} 获得能力破坏免疫")
-
-    def _execute_remove_all_abilities(
-        self, frame: EffectFrame, target_id: int | None
-    ) -> None:
-        target = self._find_board_entity(target_id)
-        if not isinstance(target, Unit):
-            raise IllegalCommand("remove_all_abilities target must be a follower")
-        target.remove_all_abilities()
-        self._emit(GameEvent(
-            EventType.FOLLOWER_ABILITIES_REMOVED,
-            frame.controller,
-            source_id=frame.source_entity_id,
-            target_id=target.entity_id,
-            metadata={"card_id": target.definition.card_id},
-        ))
-        self._log(frame.controller, f"{target.definition.name} 失去所有能力")
-
-    def _execute_remove_last_words(
-        self, frame: EffectFrame, target_id: int | None
-    ) -> None:
-        hand_target = next((c for c in self.players[frame.controller].hand
-                            if isinstance(c, HandCard) and c.entity_id == target_id), None)
-        if hand_target is not None:
-            hand_target.last_words_removed = True
-            return
-        target = self._find_board_entity(target_id)
-        if not isinstance(target, Unit):
-            raise IllegalCommand("remove_last_words target must be a follower")
-        target.remove_last_words()
-        self._emit(GameEvent(
-            EventType.FOLLOWER_LAST_WORDS_REMOVED,
-            frame.controller,
-            source_id=frame.source_entity_id,
-            target_id=target.entity_id,
-            metadata={"card_id": target.definition.card_id},
-        ))
-        self._log(frame.controller, f"{target.definition.name} 失去谢幕曲")
-
-    def _execute_add_leader_damage_modifier(
-        self, effect: EffectOperation, frame: EffectFrame
-    ) -> None:
-        player_index = (
-            frame.controller
-            if effect.target is TargetKind.OWN_LEADER
-            else 1 - frame.controller
-        )
-        source_bound = effect.duration is ModifierDuration.WHILE_SOURCE_IN_PLAY
-        modifier = LeaderDamageModifier(
-            modifier_id=self._allocate_modifier_id(),
-            amount=effect.amount,
-            duration=effect.duration.value,
-            expires_for_player=_expires_for_player(
-                effect.duration, frame.controller, self.state.active_player
-            ),
-            source_controller=frame.controller if source_bound else None,
-            source_entity_id=frame.source_entity_id if source_bound else None,
-            source_card_id=frame.source_card_id if source_bound else None,
-            mode=effect.leader_damage_mode.value,
-        )
-        self.players[player_index].leader_damage_modifiers.append(modifier)
-        self._emit(GameEvent(
-            EventType.LEADER_DAMAGE_MODIFIER_ADDED,
-            frame.controller,
-            source_id=frame.source_entity_id,
-            amount=effect.amount,
-            metadata={
-                "target_player": player_index,
-                "duration": effect.duration.value,
-                "modifier_id": modifier.modifier_id,
-                "damage_mode": effect.leader_damage_mode.value,
-            },
-        ))
-
-    def _execute_add_leader_barrier(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        player_index = (
-            frame.controller
-            if effect.target is TargetKind.OWN_LEADER
-            else 1 - frame.controller
-        )
-        player = self.players[player_index]
-        player.leader_barrier_charges += effect.amount
-        self._emit(GameEvent(
-            EventType.LEADER_BARRIER_GRANTED,
-            frame.controller,
-            source_id=frame.source_entity_id,
-            amount=effect.amount,
-            metadata={
-                "target_player": player_index,
-                "charges": player.leader_barrier_charges,
-            },
-        ))
-
-    def _execute_replay_source_fanfare(
-        self,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        source = self._find_board_entity(target_id)
-        if not isinstance(source, Unit) or source.entity_id != frame.source_entity_id:
-            return
-        operations = self.rulebook.operations_for(
-            source.definition.card_id,
-            Trigger.FANFARE,
-        )
-        if not operations:
-            return
-        self._queue_effects_from_frame(
-            frame,
-            operations,
-            label=f"{frame.label}/replay_fanfare",
-        )
-
-    def _execute_grant_attacks_per_turn(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        target = self._find_board_entity(target_id)
-        if not isinstance(target, Unit):
-            raise IllegalCommand(
-                "grant_attacks_per_turn target must be a follower"
-            )
-        before = target.attacks_per_turn
-        target.grant_attacks_per_turn(
-            effect.amount,
-            duration=effect.duration.value,
-            expires_for_player=_expires_for_player(
-                effect.duration,
-                frame.controller,
-                self.state.active_player,
-            ),
-        )
-        self._emit(GameEvent(
-            EventType.FOLLOWER_ATTACK_CAPACITY_GRANTED,
-            frame.controller,
-            source_id=frame.source_entity_id,
-            target_id=target.entity_id,
-            amount=target.attacks_per_turn,
-            metadata={
-                "before": before,
-                "duration": effect.duration.value,
-            },
-        ))
-        self._log(
-            frame.controller,
-            f"{target.definition.name} 每回合可攻击 {target.attacks_per_turn} 次",
-        )
-
-    def _execute_grant_turn_end_destroy(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        if effect.turn_end_destroy_timing is None:
-            raise IllegalCommand(
-                "GRANT_TURN_END_DESTROY requires turn_end_destroy_timing"
-            )
-        target = self._find_board_entity(target_id)
-        if not isinstance(target, Unit):
-            raise IllegalCommand(
-                "grant_turn_end_destroy target must be a follower"
-            )
-        if effect.turn_end_destroy_timing in target.turn_end_destroy_timings:
-            return
-        target.turn_end_destroy_timings.add(effect.turn_end_destroy_timing)
-        self._emit(
-            GameEvent(
-                EventType.FOLLOWER_TURN_END_DESTROY_GRANTED,
-                self._entity_owner(target.entity_id),
-                source_id=frame.source_entity_id,
-                target_id=target.entity_id,
-                metadata={
-                    "source_card_id": frame.source_card_id,
-                    "target_card_id": target.definition.card_id,
-                    "timing": effect.turn_end_destroy_timing.value,
-                },
-            )
-        )
-        timing_label = (
-            "其控制者回合结束"
-            if effect.turn_end_destroy_timing is TurnEndDestroyTiming.OWNER_TURN
-            else "其控制者的对手回合结束"
-        )
-        self._log(
-            frame.controller,
-            f"{target.definition.name} 获得“{timing_label}时破坏自身”",
-        )
-
-    def _execute_grant_turn_end_banish(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        if effect.turn_end_banish_timing is None:
-            raise IllegalCommand(
-                "GRANT_TURN_END_BANISH requires turn_end_banish_timing"
-            )
-        target = self._find_board_entity(target_id)
-        if not isinstance(target, Unit):
-            raise IllegalCommand(
-                "grant_turn_end_banish target must be a follower"
-            )
-        if effect.turn_end_banish_timing in target.turn_end_banish_timings:
-            return
-        target.turn_end_banish_timings.add(effect.turn_end_banish_timing)
-        self._emit(
-            GameEvent(
-                EventType.FOLLOWER_TURN_END_BANISH_GRANTED,
-                self._entity_owner(target.entity_id),
-                source_id=frame.source_entity_id,
-                target_id=target.entity_id,
-                metadata={
-                    "source_card_id": frame.source_card_id,
-                    "target_card_id": target.definition.card_id,
-                    "timing": effect.turn_end_banish_timing.value,
-                },
-            )
-        )
-        timing_label = (
-            "其控制者回合结束"
-            if effect.turn_end_banish_timing is TurnEndDestroyTiming.OWNER_TURN
-            else "其控制者的对手回合结束"
-        )
-        self._log(
-            frame.controller,
-            f"{target.definition.name} 获得“{timing_label}时消失自身”",
-        )
-
-    def _execute_grant_turn_end_ability(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        if (
-            effect.turn_end_ability_timing is None
-            or not effect.granted_operations
-        ):
-            raise IllegalCommand(
-                "GRANT_TURN_END_ABILITY requires timing and operations"
-            )
-        target = self._find_board_entity(target_id)
-        if not isinstance(target, Unit):
-            raise IllegalCommand(
-                "grant_turn_end_ability target must be a follower"
-            )
-        granted = GrantedTurnEndAbility(
-            timing=effect.turn_end_ability_timing,
-            operations=effect.granted_operations,
-        )
-        target.granted_turn_end_abilities.append(granted)
-        owner = self._entity_owner(target.entity_id)
-        self._emit(
-            GameEvent(
-                EventType.FOLLOWER_TURN_END_ABILITY_GRANTED,
-                owner,
-                source_id=frame.source_entity_id,
-                target_id=target.entity_id,
-                metadata={
-                    "source_card_id": frame.source_card_id,
-                    "target_card_id": target.definition.card_id,
-                    "timing": granted.timing.value,
-                    "operation_count": len(granted.operations),
-                },
-            )
-        )
-        self._log(
-            frame.controller,
-            f"{target.definition.name} 获得回合结束能力",
-        )
-
-    def _execute_change_cost(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        if effect.mode is None:
-            raise IllegalCommand("CHANGE_COST requires a mode")
-        hand_owner = (
-            1 - frame.controller
-            if effect.target is TargetKind.ALL_ENEMY_HAND
-            else frame.controller
-        )
-        hand_card = self._find_hand_card(hand_owner, target_id)
-        before = hand_card.current_cost
-        hand_card.cost_modifiers.append(
-            CostModifier(
-                modifier_id=self._allocate_modifier_id(),
-                mode=effect.mode.value,
-                amount=effect.amount,
-                duration=effect.duration.value,
-                expires_for_player=_expires_for_player(
-                    effect.duration,
-                    frame.controller,
-                    self.state.active_player,
-                ),
-            )
-        )
-        self._log(
-            frame.controller,
-            f"{hand_card.name} 费用由 {before} 变为 {hand_card.current_cost}",
-        )
-
-    def _execute_change_deck_cost(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        if effect.mode is None:
-            raise IllegalCommand("CHANGE_DECK_COST requires a mode")
-        if effect.deck_filter is None:
-            raise IllegalCommand("CHANGE_DECK_COST requires a deck filter")
-        player = self.players[frame.controller]
-        changed = 0
-        for index, raw_card in enumerate(list(player.deck)):
-            definition = (
-                raw_card.definition
-                if isinstance(raw_card, DeckCard)
-                else raw_card
-            )
-            if not effect.deck_filter.matches(definition):
-                continue
-            deck_card = (
-                raw_card
-                if isinstance(raw_card, DeckCard)
-                else DeckCard(definition=definition)
-            )
-            before = deck_card.current_cost
-            deck_card.cost_modifiers.append(CostModifier(
-                modifier_id=self._allocate_modifier_id(),
-                mode=effect.mode.value,
-                amount=effect.amount,
-                duration=ModifierDuration.PERMANENT.value,
-                expires_for_player=None,
-            ))
-            player.deck[index] = deck_card
-            changed += 1
-            self._emit(GameEvent(
-                EventType.DECK_CARD_COST_CHANGED,
-                frame.controller,
-                source_id=frame.source_entity_id,
-                amount=deck_card.current_cost - before,
-                metadata={
-                    "source_card_id": frame.source_card_id,
-                    "target_card_id": definition.card_id,
-                    "before": before,
-                    "after": deck_card.current_cost,
-                    "mode": effect.mode.value,
-                    "requested_amount": effect.amount,
-                },
-            ))
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 使牌组中 {changed} 张卡牌的费用发生变化",
-        )
-
-    def _execute_buff_deck_cards(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        if effect.deck_filter is None:
-            raise IllegalCommand("BUFF_DECK_CARDS requires a deck filter")
-        player = self.players[frame.controller]
-        changed = 0
-        for index, raw_card in enumerate(list(player.deck)):
-            definition = (
-                raw_card.definition
-                if isinstance(raw_card, DeckCard)
-                else raw_card
-            )
-            if not effect.deck_filter.matches(definition):
-                continue
-            deck_card = (
-                raw_card
-                if isinstance(raw_card, DeckCard)
-                else DeckCard(definition=definition)
-            )
-            deck_card.stat_modifiers.append(
-                StatModifier(
-                    modifier_id=self._allocate_modifier_id(),
-                    attack_delta=effect.amount,
-                    health_delta=effect.secondary_amount,
-                    duration=ModifierDuration.PERMANENT.value,
-                    expires_for_player=None,
-                )
-            )
-            player.deck[index] = deck_card
-            changed += 1
-        self._emit(
-            GameEvent(
-                EventType.DECK_FOLLOWERS_BUFFED,
-                frame.controller,
-                source_id=frame.source_entity_id,
-                amount=changed,
-                metadata={
-                    "source_card_id": frame.source_card_id,
-                    "attack_delta": effect.amount,
-                    "health_delta": effect.secondary_amount,
-                    "changed_count": changed,
-                },
-            )
-        )
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 使牌组中 {changed} 张随从 "
-            f"+{effect.amount}/+{effect.secondary_amount}",
-        )
-
-    def _execute_replace_deck(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        if not effect.card_ids:
-            raise IllegalCommand("REPLACE_DECK requires card_ids")
-        if self.card_resolver is None:
-            raise IllegalCommand("No card_resolver registered for REPLACE_DECK")
-        definitions: list[CardDefinition] = []
-        for card_id in effect.card_ids:
-            definition = self.card_resolver(card_id)
-            if definition is None:
-                raise IllegalCommand(
-                    f"REPLACE_DECK could not resolve card {card_id}"
-                )
-            definitions.append(definition)
-        if effect.shuffle:
-            self.random.shuffle(definitions)
-        target_player_index = (
-            1 - frame.controller
-            if effect.target is TargetKind.ENEMY_LEADER
-            else frame.controller
-        )
-        player = self.players[target_player_index]
-        previous_count = len(player.deck)
-        player.deck = definitions
-        self._emit(GameEvent(
-            EventType.DECK_REPLACED,
-            target_player_index,
-            source_id=frame.source_entity_id,
-            amount=len(definitions),
-            metadata={
-                "source_card_id": frame.source_card_id,
-                "previous_count": previous_count,
-                "new_count": len(definitions),
-                "card_ids": tuple(card.card_id for card in definitions),
-                "shuffled": effect.shuffle,
-            },
-        ))
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 将牌组替换为 {len(definitions)} 张卡牌",
-        )
-
-    def _banish_lowest_cost_hand(self, frame: EffectFrame) -> None:
-        player = self.players[frame.controller]
-        if not player.hand:
-            return
-        minimum = min(card.current_cost for card in player.hand)
-        chosen = self.random.choice([c for c in player.hand if c.current_cost == minimum])
-        player.hand.remove(chosen)
-        player.banished.append(chosen.definition)
-        self._emit(GameEvent(
-            EventType.CARD_BANISHED, frame.controller,
-            source_id=frame.source_entity_id,
-            metadata={"source_card_id": frame.source_card_id,
-                      "card_id": chosen.definition.card_id,
-                      "definition": chosen.definition, "from_zone": "hand"},
-        ))
-
-    def _execute_banish_deck_duplicates(
-        self,
-        frame: EffectFrame,
-    ) -> None:
-        player = self.players[frame.controller]
-        retained_card_ids: set[int] = set()
-        retained_cards: list[CardDefinition | DeckCard] = []
-        banished_definitions: list[CardDefinition] = []
-        for raw_card in player.deck:
-            definition = (
-                raw_card.definition
-                if isinstance(raw_card, DeckCard)
-                else raw_card
-            )
-            if definition.card_id not in retained_card_ids:
-                retained_card_ids.add(definition.card_id)
-                retained_cards.append(raw_card)
-                continue
-            banished_definitions.append(definition)
-
-        if not banished_definitions:
-            return
-        player.deck = retained_cards
-        for definition in banished_definitions:
-            player.banished.append(definition)
-            self._emit(
-                GameEvent(
-                    EventType.CARD_BANISHED,
-                    frame.controller,
-                    source_id=frame.source_entity_id,
-                    metadata={
-                        "source_card_id": frame.source_card_id,
-                        "card_id": definition.card_id,
-                        "definition": definition,
-                        "from_zone": "deck",
-                    },
-                )
-            )
-        self._emit(
-            GameEvent(
-                EventType.DECK_DUPLICATES_BANISHED,
-                frame.controller,
-                source_id=frame.source_entity_id,
-                amount=len(banished_definitions),
-                metadata={
-                    "source_card_id": frame.source_card_id,
-                    "banished_card_ids": tuple(
-                        definition.card_id
-                        for definition in banished_definitions
-                    ),
-                    "remaining_count": len(player.deck),
-                },
-            )
-        )
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 使牌组中 {len(banished_definitions)} "
-            "张重复卡牌消失",
-        )
-
-    def _execute_banish_deck_filtered(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        if effect.deck_filter is None:
-            raise IllegalCommand("BANISH_DECK_FILTERED requires a deck filter")
-
-        player = self.players[frame.controller]
-        retained_cards: list[CardDefinition | DeckCard] = []
-        banished_cards: list[tuple[CardDefinition, int]] = []
-        for raw_card in player.deck:
-            if not effect.deck_filter.matches(raw_card):
-                retained_cards.append(raw_card)
-                continue
-            definition = (
-                raw_card.definition
-                if isinstance(raw_card, DeckCard)
-                else raw_card
-            )
-            current_cost = (
-                raw_card.current_cost
-                if isinstance(raw_card, DeckCard)
-                else raw_card.cost
-            )
-            banished_cards.append((definition, current_cost))
-
-        player.deck = retained_cards
-        for definition, current_cost in banished_cards:
-            player.banished.append(definition)
-            self._emit(
-                GameEvent(
-                    EventType.CARD_BANISHED,
-                    frame.controller,
-                    source_id=frame.source_entity_id,
-                    metadata={
-                        "source_card_id": frame.source_card_id,
-                        "card_id": definition.card_id,
-                        "definition": definition,
-                        "from_zone": "deck",
-                        "current_cost": current_cost,
-                    },
-                )
-            )
-        count = len(banished_cards)
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 使牌组中 {count} 张符合条件的卡牌消失",
-        )
-        if effect.then_operations:
-            self._queue_effects_from_frame(
-                frame,
-                effect.then_operations,
-                label=f"{frame.label}/banished×{count}",
-                distributed_value=count,
-            )
-
-    def _execute_set_empty_deck_outcome(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        if effect.empty_deck_outcome is None:
-            raise IllegalCommand(
-                "SET_EMPTY_DECK_OUTCOME requires empty_deck_outcome"
-            )
-        target_player_index = (
-            1 - frame.controller
-            if effect.target is TargetKind.ENEMY_LEADER
-            else frame.controller
-        )
-        player = self.players[target_player_index]
-        previous = player.empty_deck_outcome
-        player.empty_deck_outcome = effect.empty_deck_outcome
-        self._emit(GameEvent(
-            EventType.EMPTY_DECK_OUTCOME_CHANGED,
-            target_player_index,
-            source_id=frame.source_entity_id,
-            metadata={
-                "source_card_id": frame.source_card_id,
-                "previous": previous.value,
-                "current": player.empty_deck_outcome.value,
-            },
-        ))
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 将空牌组抽牌结果设为"
-            f"{player.empty_deck_outcome.value}",
-        )
-
-    def _execute_copy_to_hand(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        target = None
-        if target_id is not None:
-            try:
-                target = self._find_board_entity(target_id)
-            except IllegalCommand:
-                target = next(
-                    (
-                        card
-                        for player_index in (0, 1)
-                        for card in self._hand_cards(player_index)
-                        if card.entity_id == target_id
-                    ),
-                    None,
-                )
-        snapshot = self._bound_snapshot_for_effect(
-            effect,
-            frame,
-            target_id,
-        )
-        if target is not None:
-            card_def = target.definition
-        elif snapshot is not None:
-            card_def = snapshot.definition
-        else:
-            return
-        player = self.players[frame.controller]
-        origin = origin_for_added_card(card_def)
-        if len(player.hand) >= self.config.max_hand:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 复制卡牌失败：手牌已满",
-            )
-            self._send_to_graveyard(
-                frame.controller,
-                card_def,
-                "hand_full",
-                derived=True,
-                origin=origin,
-                token=is_token_definition(card_def),
-            )
-            return
-        copied = self._append_hand_card(player, card_def, origin=origin)
-        if effect.mode is not None:
-            copied.cost_modifiers.append(
-                CostModifier(
-                    modifier_id=self._allocate_modifier_id(),
-                    mode=effect.mode.value,
-                    amount=effect.amount,
-                    duration=effect.duration.value,
-                    expires_for_player=_expires_for_player(
-                        effect.duration,
-                        frame.controller,
-                        self.state.active_player,
-                    ),
-                )
-            )
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 将1张复制卡以非公开形式加入手牌",
-        )
-        self._emit(
-            GameEvent(
-                EventType.CARD_ADDED_TO_HAND,
-                frame.controller,
-                source_id=copied.entity_id,
-                metadata={
-                    "card_id": card_def.card_id,
-                    "card": card_def,
-                    "source": copied,
-                    "origin": origin.value,
-                    "derived": True,
-                    "token": is_token_definition(card_def),
-                    "copied_from_entity_id": target_id,
-                    "revealed": False,
-                    "cost_after": copied.current_cost,
-                },
-            )
-        )
-
-    def _execute_copy_leftmost_hand_to_hand(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        player = self.players[frame.controller]
-        sources = tuple(self._hand_cards(frame.controller)[:effect.amount])
-        for source in sources:
-            origin = origin_for_added_card(source.definition)
-            if len(player.hand) >= self.config.max_hand:
-                self._send_to_graveyard(
-                    frame.controller,
-                    source.definition,
-                    "hand_full",
-                    derived=True,
-                    origin=origin,
-                    token=(
-                        is_token_definition(source.definition)
-                        or origin is CardOrigin.TOKEN
-                    ),
-                )
-                self._log(
-                    frame.controller,
-                    f"{frame.source_name} 完全相同复制卡牌失败：手牌已满",
-                )
-                continue
-
-            copied = self._make_hand_card(
-                source.definition,
-                self.state.allocate_entity_id(),
-                origin=origin,
-                source_origin=source.source_origin or source.origin,
-                fused_material_ids=tuple(source.fused_material_ids),
-            )
-            copied.cost_modifiers = [
-                replace(
-                    modifier,
-                    modifier_id=self._allocate_modifier_id(),
-                )
-                for modifier in source.cost_modifiers
-            ]
-            copied.stat_modifiers = [
-                replace(
-                    modifier,
-                    modifier_id=self._allocate_modifier_id(),
-                )
-                for modifier in source.stat_modifiers
-            ]
-            copied.spellboost_count = source.spellboost_count
-            copied.spellboost_cost_reduction = source.spellboost_cost_reduction
-            copied.cannot_be_played = source.cannot_be_played
-            copied.fusion_used_turn = source.fusion_used_turn
-            copied.evolutions_while_in_hand = source.evolutions_while_in_hand
-            copied.union_burst_gauge_bonus = source.union_burst_gauge_bonus
-            copied.printed_keyword_overrides = set(
-                source.printed_keyword_overrides
-            )
-            copied.permanent_keywords = set(source.permanent_keywords)
-            copied.temporary_keywords = list(source.temporary_keywords)
-            copied.removed_keywords = set(source.removed_keywords)
-            copied.temporary_keyword_removals = list(
-                source.temporary_keyword_removals
-            )
-            copied.granted_last_words = list(source.granted_last_words)
-            copied.effect_destroy_immunity = source.effect_destroy_immunity
-            player.hand.append(copied)
-            player.hand_entity_ids.append(copied.entity_id)
-            self._emit(
-                GameEvent(
-                    EventType.CARD_ADDED_TO_HAND,
-                    frame.controller,
-                    source_id=copied.entity_id,
-                    metadata={
-                        "card_id": copied.card_id,
-                        "card": copied.definition,
-                        "source": copied,
-                        "origin": copied.origin.value,
-                        "derived": True,
-                        "token": is_token_definition(copied.definition),
-                        "copied_from_entity_id": source.entity_id,
-                        "revealed": False,
-                        "exact_copy": True,
-                        "cost_after": copied.current_cost,
-                    },
-                )
-            )
-        if sources:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 将最左侧 {len(sources)} 张手牌的"
-                "完全相同复制品以非公开形式加入手牌",
-            )
-
-    def _execute_copy_random_enemy_deck_to_hand(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        enemy_deck = self.players[1 - frame.controller].deck
-        if not enemy_deck:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 复制失败：敌方牌组为空",
-            )
-            return
-
-        selected = self.random.sample(
-            enemy_deck,
-            min(effect.amount, len(enemy_deck)),
-        )
-        player = self.players[frame.controller]
-        copied_count = 0
-        copy_snapshots = []
-        for raw_card in selected:
-            definition = (
-                raw_card.definition
-                if isinstance(raw_card, DeckCard)
-                else raw_card
-            )
-            origin = origin_for_added_card(definition)
-            if len(player.hand) >= self.config.max_hand:
-                self._send_to_graveyard(
-                    frame.controller,
-                    definition,
-                    "hand_full",
-                    derived=True,
-                    origin=origin,
-                    token=(
-                        is_token_definition(definition)
-                        or origin is CardOrigin.TOKEN
-                    ),
-                )
-                self._log(
-                    frame.controller,
-                    f"{frame.source_name} 复制敌方牌组卡牌失败：手牌已满",
-                )
-                continue
-
-            copied = self._append_hand_card(
-                player,
-                definition,
-                origin=origin,
-                source_origin=CardOrigin.DECK,
-            )
-            if isinstance(raw_card, DeckCard):
-                copied.cost_modifiers = [
-                    replace(
-                        modifier,
-                        modifier_id=self._allocate_modifier_id(),
-                    )
-                    for modifier in raw_card.cost_modifiers
-                ]
-            copy_snapshots.append(self._bound_hand_snapshot(frame.controller, copied))
-            copied_count += 1
-            self._emit(
-                GameEvent(
-                    EventType.CARD_ADDED_TO_HAND,
-                    frame.controller,
-                    source_id=copied.entity_id,
-                    metadata={
-                        "card_id": definition.card_id,
-                        "card": definition,
-                        "source": copied,
-                        "origin": copied.origin.value,
-                        "derived": True,
-                        "token": (
-                            is_token_definition(definition)
-                            or copied.origin is CardOrigin.TOKEN
-                        ),
-                        "copied_from_zone": "enemy_deck",
-                        "revealed": False,
-                        "exact_copy": True,
-                        "cost_after": copied.current_cost,
-                    },
-                )
-            )
-        if effect.target_key:
-            self._bind_targets(frame, effect.target_key, tuple(c.entity_id for c in copy_snapshots),
-                               effect, snapshots=tuple(copy_snapshots))
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 将敌方牌组中随机 {len(selected)} 张卡牌"
-            f"的完全相同复制品以非公开形式加入手牌（成功 {copied_count} 张）",
-        )
-
-    def _resolve_destroyed_copies(self, effect, frame):
-        cards = [r.definition for r in self.state.destroyed_followers
-                 if r.owner == frame.controller]
-        if not cards:
-            return
-        if effect.kind is EffectKind.SHUFFLE_HIGHEST_DESTROYED:
-            cost = max(c.cost for c in cards)
-            card = self.random.choice([c for c in cards if c.cost == cost])
-            self._execute_add_card_to_deck(
-                replace(effect, kind=EffectKind.ADD_CARD_TO_DECK, card_id=card.card_id), frame)
-        else:
-            names = list({c.name: c for c in cards}.values())
-            for card in self.random.sample(names, min(effect.amount, len(names))):
-                self._execute_summon(
-                    replace(effect, kind=EffectKind.SUMMON, card_id=card.card_id, amount=1), frame)
-
-    def _execute_copy_destroyed_followers_to_hand(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        records = [
-            record
-            for record in sorted(
-                self.state.destroyed_followers,
-                key=lambda candidate: candidate.death_sequence,
-            )
-            if record.owner == frame.controller
-            and (
-                effect.history_filter is None
-                or effect.history_filter.matches(record.definition)
-            )
-        ]
-        if effect.distinct_card_names:
-            distinct_records: dict[str, DestroyedFollowerRecord] = {}
-            for record in records:
-                distinct_records.setdefault(record.definition.name, record)
-            records = list(distinct_records.values())
-        if not records:
-            return
-
-        selected = self.random.sample(records, min(effect.amount, len(records)))
-        player = self.players[frame.controller]
-        added_count = 0
-        for record in selected:
-            card_def = record.definition
-            origin = origin_for_added_card(card_def)
-            if len(player.hand) >= self.config.max_hand:
-                self._send_to_graveyard(
-                    frame.controller,
-                    card_def,
-                    "hand_full",
-                    derived=True,
-                    origin=origin,
-                    token=(
-                        is_token_definition(card_def)
-                        or origin is CardOrigin.TOKEN
-                    ),
-                )
-                self._log(
-                    frame.controller,
-                    f"{frame.source_name} 复制已破坏随从失败：手牌已满",
-                )
-                continue
-            copied = self._append_hand_card(player, card_def, origin=origin)
-            added_count += 1
-            self._emit(
-                GameEvent(
-                    EventType.CARD_ADDED_TO_HAND,
-                    frame.controller,
-                    source_id=copied.entity_id,
-                    metadata={
-                        "card_id": card_def.card_id,
-                        "card": card_def,
-                        "source": copied,
-                        "origin": origin.value,
-                        "derived": True,
-                        "token": (
-                            is_token_definition(card_def)
-                            or origin is CardOrigin.TOKEN
-                        ),
-                        "copied_from_death_sequence": record.death_sequence,
-                        "revealed": False,
-                        "cost_after": copied.current_cost,
-                    },
-                )
-            )
-        if added_count:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 将{added_count}张已破坏随从的同名卡"
-                "以非公开形式加入手牌",
-            )
-
-    def _execute_summon_destroyed_amulets(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        player = self.players[frame.controller]
-        available_slots = self.config.max_board - len(player.board)
-        if available_slots <= 0:
-            if effect.target_key:
-                self._bind_targets(frame, effect.target_key, (), effect)
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 召唤已破坏护符失败：场地已满",
-            )
-            return
-
-        records = [
-            record
-            for record in sorted(
-                self.state.destroyed_amulets,
-                key=lambda candidate: candidate.death_sequence,
-            )
-            if record.owner == frame.controller
-            and (
-                effect.history_filter is None
-                or replace(
-                    effect.history_filter,
-                    card_type=None,
-                ).matches(record.definition)
-            )
-        ]
-        if effect.highest_base_cost_only and records:
-            highest_cost = max(record.definition.cost for record in records)
-            records = [
-                record
-                for record in records
-                if record.definition.cost == highest_cost
-            ]
-        if effect.distinct_card_names:
-            distinct_records: dict[str, DestroyedAmuletRecord] = {}
-            for record in records:
-                distinct_records.setdefault(record.definition.name, record)
-            records = list(distinct_records.values())
-        if not records:
-            if effect.target_key:
-                self._bind_targets(frame, effect.target_key, (), effect)
-            return
-
-        summon_count = min(effect.amount, available_slots, len(records))
-        selected = self.random.sample(records, summon_count)
-        summoned_entity_ids: list[int] = []
-        for record in selected:
-            definition = record.definition
-            origin = origin_for_summoned_card(definition)
-            amulet = Amulet(
-                definition=definition,
-                entity_id=self.state.allocate_entity_id(),
-                countdown=record.summon_countdown,
-                play_mode_id=record.play_mode_id,
-                entered_turn=self.turn,
-                origin=origin,
-                source_origin=record.source_origin or record.origin,
-            )
-            player.board.append(amulet)
-            summoned_entity_ids.append(amulet.entity_id)
-            self._emit(
-                GameEvent(
-                    EventType.AMULET_ENTERED,
-                    frame.controller,
-                    source_id=amulet.entity_id,
-                    metadata={
-                        "source": amulet,
-                        "card_id": definition.card_id,
-                        "origin": amulet.origin.value,
-                        "derived": True,
-                        "token": (
-                            is_token_definition(definition)
-                            or amulet.origin is CardOrigin.TOKEN
-                        ),
-                        "via": "destroyed_amulet_history",
-                        "copied_from_death_sequence": record.death_sequence,
-                    },
-                )
-            )
-            self._initialize_amulet_stack(amulet, frame.controller)
-        if effect.target_key:
-            self._bind_targets(
-                frame,
-                effect.target_key,
-                tuple(summoned_entity_ids),
-                effect,
-            )
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 召唤 {len(summoned_entity_ids)} "
-            "张已破坏护符的同名卡",
-        )
-
-    def _execute_redraw_hand(self, frame: EffectFrame) -> None:
-        player = self.players[frame.controller]
-        self._ensure_entity_ids()
-        returned_cards = list(player.hand)
-        returned_entity_ids = list(player.hand_entity_ids)
-        if not returned_cards:
-            return
-
-        player.hand.clear()
-        player.hand_entity_ids.clear()
-        for raw_card, entity_id in zip(
-            returned_cards,
-            returned_entity_ids,
-            strict=True,
-        ):
-            definition = (
-                raw_card.definition
-                if isinstance(raw_card, HandCard)
-                else raw_card
-            )
-            insert_pos = self.random.randint(0, len(player.deck))
-            player.deck.insert(insert_pos, definition)
-            self._emit(
-                GameEvent(
-                    EventType.CARD_RETURNED_TO_DECK,
-                    frame.controller,
-                    source_id=entity_id,
-                    metadata={
-                        "source": raw_card,
-                        "definition": definition,
-                        "card_id": definition.card_id,
-                        "from_zone": "hand",
-                    },
-                )
-            )
-        returned_count = len(returned_cards)
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 将 {returned_count} 张手牌返回牌组",
-        )
-        for _ in range(returned_count):
-            self._draw(
-                frame.controller,
-                reason=f"{frame.source_name} 重抽",
-            )
-            if self.terminated:
-                break
-
-    @staticmethod
-    def _bound_snapshot_for_effect(
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> BoundTargetSnapshot | None:
-        if effect.target_key is None or target_id is None:
-            return None
-        return next(
-            (
-                snapshot
-                for snapshot in frame._target_binding_snapshots.get(
-                    effect.target_key,
-                    (),
-                )
-                if snapshot.entity_id == target_id
-            ),
-            None,
-        )
-
-    def _execute_summon_copy(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        target = None
-        if target_id is not None:
-            try:
-                target = self._find_board_entity(target_id)
-            except IllegalCommand:
-                target = None
-        snapshot = self._bound_snapshot_for_effect(
-            effect,
-            frame,
-            target_id,
-        )
-        definition = (
-            target.definition
-            if target is not None
-            else (snapshot.definition if snapshot is not None else None)
-        )
-        if definition is None:
-            return
-        if definition.card_type != "随从":
-            raise IllegalCommand("SUMMON_COPY requires a follower definition")
-        player = self.players[frame.controller]
-        if len(player.board) >= self.config.max_board:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 复制召唤失败：场地已满",
-            )
-            return
-        origin = origin_for_summoned_card(definition)
-        unit = self._summon_follower_to_board(
-            frame.controller,
-            definition,
-            summon_cause="copy_summon",
-            origin=origin,
-        )
-        if unit is None:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 复制召唤失败：场地已满",
-            )
-            return
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 召唤 {definition.name} 的复制随从 "
-            f"({unit.attack}/{unit.health})",
-        )
-        self._emit(
-            GameEvent(
-                EventType.FOLLOWER_SUMMONED,
-                frame.controller,
-                source_id=unit.entity_id,
-                metadata={
-                    "source": unit,
-                    "card_id": definition.card_id,
-                    "origin": unit.origin.value,
-                    "derived": True,
-                    "token": is_token_definition(definition),
-                    "via": "copy_summon",
-                    "copied_from_entity_id": target_id,
-                    "source_card_id": frame.source_card_id,
-                },
-            )
-        )
-
-    def _execute_summon_exact_copy(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        try:
-            source = self._find_board_entity(target_id)
-        except IllegalCommand:
-            return
-        if not isinstance(source, Unit):
-            raise IllegalCommand(
-                "SUMMON_EXACT_COPY requires a live follower target"
-            )
-        player = self.players[frame.controller]
-        if len(player.board) >= self.config.max_board:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 完全相同复制召唤失败：场地已满",
-            )
-            return
-
-        unit = self._summon_follower_to_board(
-            frame.controller,
-            source.definition,
-            summon_cause="exact_copy_summon",
-            origin=origin_for_summoned_card(source.definition),
-            source_origin=source.source_origin or source.origin,
-        )
-        if unit is None:
-            return
-
-        unit.base_attack = source.base_attack
-        unit.base_health = source.base_health
-        unit.attack = source.attack
-        unit.health = source.health
-        unit.max_health = source.max_health
-        unit.evolved = source.evolved
-        unit.super_evolved = source.super_evolved
-        unit.super_evolved_turn = source.super_evolved_turn
-        unit.permanent_keywords = set(source.permanent_keywords)
-        unit.temporary_keywords = list(source.temporary_keywords)
-        unit.removed_keywords = set(source.removed_keywords)
-        unit.temporary_keyword_removals = list(
-            source.temporary_keyword_removals
-        )
-        unit.stat_modifiers = [
-            replace(
-                modifier,
-                modifier_id=self._allocate_modifier_id(),
-            )
-            for modifier in source.stat_modifiers
-        ]
-        unit.attack_capacity_modifiers = list(
-            source.attack_capacity_modifiers
-        )
-        unit.attack_restrictions = list(source.attack_restrictions)
-        unit.targeting_restrictions = list(source.targeting_restrictions)
-        unit.printed_abilities_removed = source.printed_abilities_removed
-        unit.last_words_removed = source.last_words_removed
-        unit.turn_end_destroy_timings = set(source.turn_end_destroy_timings)
-        unit.turn_end_banish_timings = set(source.turn_end_banish_timings)
-        unit.granted_turn_end_abilities = list(
-            source.granted_turn_end_abilities
-        )
-        unit.granted_last_words = list(source.granted_last_words)
-        unit.random_choice_history = dict(source.random_choice_history)
-        unit.effect_destroy_immunity = source.effect_destroy_immunity
-        unit.barrier_charges = source.barrier_charges
-        unit.ambush_active = source.ambush_active
-        unit.attacks_remaining = unit.attacks_per_turn
-        unit.summoned_this_turn = True
-        unit._synchronize_keyword_state()
-        unit.can_attack = (
-            unit.attacks_remaining > 0
-            and (
-                unit.has_keyword("疾驰")
-                or unit.has_keyword("突进")
-            )
-        )
-        unit.rush_only = (
-            unit.can_attack
-            and unit.has_keyword("突进")
-            and not unit.has_keyword("疾驰")
-        )
-
-        if effect.amount or effect.secondary_amount:
-            unit.add_stat_modifier(StatModifier(
-                modifier_id=self._allocate_modifier_id(),
-                attack_delta=effect.amount,
-                health_delta=effect.secondary_amount,
-                duration=effect.duration.value,
-                expires_for_player=_expires_for_player(
-                    effect.duration,
-                    frame.controller,
-                    self.state.active_player,
-                ),
-            ))
-
-        if effect.target_key:
-            previous_outputs = frame._target_bindings.get(
-                effect.target_key,
-                (),
-            )
-            self._bind_targets(
-                frame,
-                effect.target_key,
-                (*previous_outputs, unit.entity_id),
-                effect,
-            )
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 召唤 {source.definition.name} 的完全相同复制品 "
-            f"({unit.attack}/{unit.health})",
-        )
-        self._emit(GameEvent(
-            EventType.FOLLOWER_SUMMONED,
-            frame.controller,
-            source_id=unit.entity_id,
-            metadata={
-                "source": unit,
-                "card_id": unit.definition.card_id,
-                "origin": unit.origin.value,
-                "derived": True,
-                "token": is_token_definition(unit.definition),
-                "via": "exact_copy_summon",
-                "copied_from_entity_id": source.entity_id,
-                "source_card_id": frame.source_card_id,
-            },
-        ))
-
-    def _execute_summon_hand_copy(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        hand_card = next(
-            (
-                card
-                for card in self._hand_cards(frame.controller)
-                if card.entity_id == target_id
-            ),
-            None,
-        )
-        if hand_card is None:
-            return
-        if hand_card.card_type != "随从":
-            raise IllegalCommand("SUMMON_HAND_COPY requires a follower in hand")
-        player = self.players[frame.controller]
-        if len(player.board) >= self.config.max_board:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 手牌复制召唤失败：场地已满",
-            )
-            return
-        origin = origin_for_summoned_card(hand_card.definition)
-        unit = self._summon_follower_to_board(
-            frame.controller,
-            hand_card.definition,
-            summon_cause="hand_copy_summon",
-            origin=origin,
-            source_origin=hand_card.source_origin or hand_card.origin,
-        )
-        if unit is None:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 手牌复制召唤失败：场地已满",
-            )
-            return
-        for modifier in hand_card.stat_modifiers:
-            unit.add_stat_modifier(
-                replace(
-                    modifier,
-                    modifier_id=self._allocate_modifier_id(),
-                )
-            )
-        self._apply_hand_card_runtime_to_unit(hand_card, unit)
-        if effect.target_key:
-            previous_outputs = frame._target_bindings.get(
-                effect.target_key,
-                (),
-            )
-            self._bind_targets(
-                frame,
-                effect.target_key,
-                (*previous_outputs, unit.entity_id),
-                effect,
-            )
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 召唤手牌中 {hand_card.name} 的完全相同复制品 "
-            f"({unit.attack}/{unit.health})",
-        )
-        self._emit(
-            GameEvent(
-                EventType.FOLLOWER_SUMMONED,
-                frame.controller,
-                source_id=unit.entity_id,
-                metadata={
-                    "source": unit,
-                    "card_id": hand_card.card_id,
-                    "origin": unit.origin.value,
-                    "derived": True,
-                    "token": is_token_definition(hand_card.definition),
-                    "via": "hand_copy_summon",
-                    "copied_from_entity_id": hand_card.entity_id,
-                    "source_card_id": frame.source_card_id,
-                },
-            )
-        )
-
-    def _execute_summon_from_hand(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        player = self.players[frame.controller]
-        hand_card = next(
-            (
-                card
-                for card in self._hand_cards(frame.controller)
-                if card.entity_id == target_id
-            ),
-            None,
-        )
-        if hand_card is None:
-            return
-        if hand_card.card_type != "随从":
-            raise IllegalCommand("SUMMON_FROM_HAND requires a follower in hand")
-        if len(player.board) >= self.config.max_board:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 从手牌召唤失败：场地已满",
-            )
-            return
-
-        hand_index = player.hand.index(hand_card)
-        player.hand.pop(hand_index)
-        player.hand_entity_ids.pop(hand_index)
-        unit = self._summon_follower_to_board(
-            frame.controller,
-            hand_card.definition,
-            summon_cause="summon_from_hand",
-            entity_id=hand_card.entity_id,
-            origin=hand_card.origin,
-            source_origin=hand_card.source_origin,
-            fused_material_ids=tuple(hand_card.fused_material_ids),
-        )
-        if unit is None:
-            player.hand.insert(hand_index, hand_card)
-            player.hand_entity_ids.insert(hand_index, hand_card.entity_id)
-            return
-        for modifier in hand_card.stat_modifiers:
-            unit.add_stat_modifier(modifier)
-        self._apply_hand_card_runtime_to_unit(hand_card, unit)
-        self._emit(
-            GameEvent(
-                EventType.HAND_CARD_SUMMONED,
-                frame.controller,
-                source_id=unit.entity_id,
-                metadata={
-                    "card_id": unit.definition.card_id,
-                    "entity_id": unit.entity_id,
-                    "source_card_id": frame.source_card_id,
-                    "from_zone": "hand",
-                    "to_zone": "board",
-                },
-            )
-        )
-        self._emit(
-            GameEvent(
-                EventType.FOLLOWER_SUMMONED,
-                frame.controller,
-                source_id=unit.entity_id,
-                metadata={
-                    "source": unit,
-                    "card_id": unit.definition.card_id,
-                    "via": "summon_from_hand",
-                    "origin": unit.origin.value,
-                    "derived": is_derived(unit.origin),
-                    "token": is_token_definition(unit.definition)
-                    or unit.origin is CardOrigin.TOKEN,
-                    "source_card_id": frame.source_card_id,
-                },
-            )
-        )
-        self._log(
-            frame.controller,
-            f"{frame.source_name} 从手牌召唤 {hand_card.name} "
-            f"({unit.attack}/{unit.health})",
-        )
-
-    def _execute_transform_hand_from_random_enemy_deck(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        try:
-            hand_target = self._find_hand_card(frame.controller, target_id)
-        except IllegalCommand:
-            return
-        enemy_deck = self.players[1 - frame.controller].deck
-        if not enemy_deck:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 变身失败：敌方牌组为空",
-            )
-            return
-
-        selected = self.random.choice(enemy_deck)
-        replacement = (
-            selected.definition
-            if isinstance(selected, DeckCard)
-            else selected
-        )
-        inherited_cost_modifiers = (
-            [
-                replace(
-                    modifier,
-                    modifier_id=self._allocate_modifier_id(),
-                )
-                for modifier in selected.cost_modifiers
-            ]
-            if isinstance(selected, DeckCard)
-            else []
-        )
-        old_name = hand_target.name
-        transform_event = self._transform_hand_card(
-            hand_target,
-            replacement,
-            frame.controller,
-            preserve_fused_materials=False,
-        )
-        hand_target.cost_modifiers.extend(inherited_cost_modifiers)
-        transform_event.metadata.update({
-            "source_card_id": frame.source_card_id,
-            "copied_from_zone": "enemy_deck",
-            "copied_card_id": replacement.card_id,
-            "cost_after": hand_target.current_cost,
-        })
-        self._emit(transform_event)
-        self._log(
-            frame.controller,
-            f"手牌 {old_name} 变身为敌方牌组中的随机卡牌",
-        )
-
-    def _execute_transform_board_from_random_own_deck(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        if effect.deck_filter is None:
-            raise IllegalCommand(
-                "TRANSFORM_BOARD_FROM_RANDOM_OWN_DECK requires a deck filter"
-            )
-        candidates = tuple(
-            card
-            for card in self.players[frame.controller].deck
-            if effect.deck_filter.matches(card)
-        )
-        if not candidates:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 变形失败：牌组中没有符合条件的卡牌",
-            )
-            return
-        try:
-            target = self._find_board_entity(target_id)
-        except IllegalCommand:
-            return
-        if not isinstance(target, Unit):
-            raise IllegalCommand(
-                "TRANSFORM_BOARD_FROM_RANDOM_OWN_DECK target must be a follower"
-            )
-
-        selected = self.random.choice(candidates)
-        replacement = (
-            selected.definition
-            if isinstance(selected, DeckCard)
-            else selected
-        )
-        self._execute_transform(
-            replace(
-                effect,
-                kind=EffectKind.TRANSFORM,
-                card_id=replacement.card_id,
-            ),
-            frame,
-            target.entity_id,
-            replacement=replacement,
-        )
-        transformed = self._find_board_entity(target.entity_id)
-        if not isinstance(transformed, Unit):
-            raise IllegalCommand(
-                "TRANSFORM_BOARD_FROM_RANDOM_OWN_DECK replacement must be "
-                "a follower"
-            )
-        if isinstance(selected, DeckCard):
-            for modifier in selected.stat_modifiers:
-                transformed.add_stat_modifier(
-                    replace(
-                        modifier,
-                        modifier_id=self._allocate_modifier_id(),
-                    )
-                )
-        for event in reversed(self.state.event_queue):
-            if (
-                event.type is EventType.BOARD_CARD_TRANSFORMED
-                and event.source_id == transformed.entity_id
-            ):
-                event.metadata.update({
-                    "copied_from_zone": "own_deck",
-                    "copied_card_id": replacement.card_id,
-                    "exact_copy": True,
-                    "with_replacement": True,
-                })
-                break
-
-    def _execute_transform_deck_cards(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-    ) -> None:
-        if effect.card_id is None:
-            raise IllegalCommand("TRANSFORM_DECK_CARDS requires a card_id")
-        if effect.deck_filter is None:
-            raise IllegalCommand(
-                "TRANSFORM_DECK_CARDS requires a deck filter"
-            )
-        if self.card_resolver is None:
-            raise IllegalCommand(
-                "No card_resolver registered for TRANSFORM_DECK_CARDS"
-            )
-        try:
-            replacement = self.card_resolver(effect.card_id)
-        except KeyError as exc:
-            raise IllegalCommand(
-                f"Card {effect.card_id} not found for TRANSFORM_DECK_CARDS"
-            ) from exc
-        if replacement is None:
-            raise IllegalCommand(
-                f"Card {effect.card_id} not found for TRANSFORM_DECK_CARDS"
-            )
-
-        player = self.players[frame.controller]
-        transformed_count = 0
-        for index, raw_card in enumerate(player.deck):
-            if not effect.deck_filter.matches(raw_card):
-                continue
-            old_definition = (
-                raw_card.definition
-                if isinstance(raw_card, DeckCard)
-                else raw_card
-            )
-            player.deck[index] = replacement
-            transformed_count += 1
-            self._emit(GameEvent(
-                EventType.DECK_CARD_TRANSFORMED,
-                frame.controller,
-                source_id=frame.source_entity_id,
-                metadata={
-                    "source_card_id": frame.source_card_id,
-                    "old_card_id": old_definition.card_id,
-                    "new_card_id": replacement.card_id,
-                    "old_definition": old_definition,
-                    "new_definition": replacement,
-                    "deck_index": index,
-                },
-            ))
-        if transformed_count:
-            self._log(
-                frame.controller,
-                f"{frame.source_name} 使牌组中的 {transformed_count} 张卡牌变形",
-            )
-
-    def _execute_transform(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-        *,
-        replacement: CardDefinition | None = None,
-    ) -> None:
-        if replacement is None:
-            if effect.card_id is None:
-                raise IllegalCommand("TRANSFORM requires a card_id")
-            if self.card_resolver is None:
-                raise IllegalCommand("No card_resolver registered for TRANSFORM")
-            try:
-                replacement = self.card_resolver(effect.card_id)
-            except KeyError as exc:
-                raise IllegalCommand(
-                    f"Card {effect.card_id} not found for TRANSFORM"
-                ) from exc
-            if replacement is None:
-                raise IllegalCommand(
-                    f"Card {effect.card_id} not found for TRANSFORM"
-                )
-
-        hand_target = next(
-            (
-                card
-                for card in self._hand_cards(frame.controller)
-                if card.entity_id == target_id
-            ),
-            None,
-        )
-        if hand_target is not None:
-            old_name = hand_target.name
-            transform_event = self._transform_hand_card(
-                hand_target,
-                replacement,
-                frame.controller,
-                preserve_fused_materials=False,
-            )
-            if effect.mode is not None:
-                hand_target.cost_modifiers.append(CostModifier(
-                    modifier_id=self._allocate_modifier_id(),
-                    mode=effect.mode.value,
-                    amount=effect.amount,
-                    duration=effect.duration.value,
-                    expires_for_player=_expires_for_player(
-                        effect.duration,
-                        frame.controller,
-                        self.state.active_player,
-                    ),
-                ))
-                transform_event.metadata.update({
-                    "cost_after": hand_target.current_cost,
-                    "cost_mode": effect.mode.value,
-                    "cost_amount": effect.amount,
-                    "cost_duration": effect.duration.value,
-                })
-            self._emit(transform_event)
-            self._log(
-                frame.controller,
-                f"手牌 {old_name} 变形为 {replacement.name}",
-            )
-            return
-
-        target = self._find_board_entity(target_id)
-        if replacement.card_type not in {"随从", "护符"}:
-            raise IllegalCommand(
-                "TRANSFORM board replacement must be a follower or amulet"
-            )
-        old_name = target.definition.name
-        old_definition = target.definition
-        owner = self._entity_owner(target.entity_id)
-        if replacement.card_type == "护符":
-            previous_origin = target.source_origin or target.origin
-            fresh = Amulet(
-                definition=replacement,
-                entity_id=target.entity_id,
-                countdown=self.rulebook.countdown_for(replacement.card_id),
-                entered_turn=self.turn,
-                origin=CardOrigin.TRANSFORMED,
-                source_origin=previous_origin,
-                fused_material_ids=list(target.fused_material_ids),
-            )
-            board = self.players[owner].board
-            board[board.index(target)] = fresh
-            self._death_causes.pop(fresh.entity_id, None)
-            self._emit(
-                GameEvent(
-                    EventType.BOARD_CARD_TRANSFORMED,
-                    owner,
-                    source_id=fresh.entity_id,
-                    metadata={
-                        "source": fresh,
-                        "old_definition": old_definition,
-                        "new_definition": replacement,
-                        "old_card_id": old_definition.card_id,
-                        "new_card_id": replacement.card_id,
-                        "old_card_type": old_definition.card_type,
-                        "new_card_type": replacement.card_type,
-                    },
-                )
-            )
-            self._initialize_amulet_stack(fresh, owner)
-            self._log(
-                frame.controller,
-                f"{old_name} 变形为护符 {replacement.name}",
-            )
-            return
-        if isinstance(target, Amulet):
-            previous_origin = target.source_origin or target.origin
-            fresh = Unit.summon(
-                replacement,
-                entity_id=target.entity_id,
-                origin=CardOrigin.TRANSFORMED,
-                source_origin=previous_origin,
-            )
-            fresh.fused_material_ids = list(target.fused_material_ids)
-            self._apply_initial_keyword_overrides(fresh)
-            self._apply_initial_passives(fresh)
-            fresh._synchronize_keyword_state()
-            board = self.players[owner].board
-            board[board.index(target)] = fresh
-            self._death_causes.pop(fresh.entity_id, None)
-            self._emit(
-                GameEvent(
-                    EventType.BOARD_CARD_TRANSFORMED,
-                    owner,
-                    source_id=fresh.entity_id,
-                    metadata={
-                        "source": fresh,
-                        "old_definition": old_definition,
-                        "new_definition": replacement,
-                        "old_card_id": old_definition.card_id,
-                        "new_card_id": replacement.card_id,
-                        "old_card_type": old_definition.card_type,
-                        "new_card_type": replacement.card_type,
-                    },
-                )
-            )
-            self._log(
-                frame.controller,
-                f"{old_name} 变形为 {replacement.name}"
-                f"（{fresh.attack}/{fresh.health}）",
-            )
-            return
-        if not isinstance(target, Unit):
-            raise IllegalCommand("TRANSFORM target must be a board card or own hand card")
-        can_attack = target.can_attack
-        attacks_used = max(
-            0, target.attacks_per_turn - target.attacks_remaining
-        )
-        summoned_this_turn = target.summoned_this_turn
-        previous_origin = target.source_origin or target.origin
-        fresh = Unit.summon(
-            replacement,
-            entity_id=target.entity_id,
-            origin=CardOrigin.TRANSFORMED,
-            source_origin=previous_origin,
-        )
-        target.definition = fresh.definition
-        target.base_attack = fresh.base_attack
-        target.base_health = fresh.base_health
-        target.attack = fresh.attack
-        target.health = fresh.health
-        target.max_health = fresh.max_health
-        target.origin = fresh.origin
-        target.source_origin = fresh.source_origin
-        target.can_attack = can_attack
-        target.attacks_remaining = max(0, 1 - attacks_used)
-        target.can_attack = can_attack and target.attacks_remaining > 0
-        target.evolved = False
-        target.super_evolved = False
-        target.super_evolved_turn = None
-        target.rush_only = False
-        target.barrier_charges = fresh.barrier_charges
-        target.ambush_active = fresh.ambush_active
-        target.summoned_this_turn = summoned_this_turn
-        target.permanent_keywords.clear()
-        target.temporary_keywords.clear()
-        target.removed_keywords.clear()
-        target.temporary_keyword_removals.clear()
-        target.stat_modifiers.clear()
-        target.attack_capacity_modifiers.clear()
-        target.attack_restrictions.clear()
-        target.targeting_restrictions.clear()
-        target.printed_abilities_removed = False
-        target.last_words_removed = False
-        target.granted_last_words.clear()
-        target.effect_destroy_immunity = False
-        target.turn_end_destroy_timings.clear()
-        target.turn_end_banish_timings.clear()
-        self._apply_initial_keyword_overrides(target)
-        self._apply_initial_passives(target)
-        target._synchronize_keyword_state()
-        self._death_causes.pop(target.entity_id, None)
-        self._emit(
-            GameEvent(
-                EventType.BOARD_CARD_TRANSFORMED,
-                owner,
-                source_id=target.entity_id,
-                metadata={
-                    "source": target,
-                    "old_definition": old_definition,
-                    "new_definition": replacement,
-                    "old_card_id": old_definition.card_id,
-                    "new_card_id": replacement.card_id,
-                    "old_card_type": old_definition.card_type,
-                    "new_card_type": replacement.card_type,
-                },
-            )
-        )
-        self._log(
-            frame.controller,
-            f"{old_name} 变形为 {replacement.name}"
-            f"（{target.attack}/{target.health}）",
-        )
-
-    def _execute_set_stats(
-        self, effect: EffectOperation, frame: EffectFrame, target_id: int | None
-    ) -> None:
-        target = self._find_board_entity(target_id)
-        if not isinstance(target, Unit):
-            raise IllegalCommand("SET_STATS target must be a follower")
-
-        attack_val: int | None = None
-        if effect.set_attack:
-            attack_val = (
-                effect.amount
-                if not effect.amount_expr
-                else evaluate_expression(
-                    effect.amount_expr,
-                    self._build_eval_context(frame, target_id),
-                )
-            )
-            if attack_val < 0:
-                attack_val = 0
-
-        health_val: int | None = None
-        if effect.set_health:
-            health_val = (
-                effect.secondary_amount
-                if not effect.secondary_expr
-                else evaluate_expression(
-                    effect.secondary_expr,
-                    self._build_eval_context(frame, target_id),
-                )
-            )
-            if health_val < 1:
-                health_val = 1
-
-        target.set_stats(attack=attack_val, health=health_val)
-
-    def _execute_attack_restriction(
-        self, effect: EffectOperation, frame: EffectFrame, target_id: int | None, *, add: bool
-    ) -> None:
-        if effect.restriction is None:
-            raise IllegalCommand(f"{effect.kind.value} requires a restriction")
-        target = self._find_board_entity(target_id)
-        if not isinstance(target, Unit):
-            raise IllegalCommand("Attack restriction target must be a follower")
-        from swb.engine.state import AttackRestriction
-        restriction = AttackRestriction(effect.restriction)
-        if add:
-            target.add_attack_restriction(
-                restriction,
-                duration=effect.duration.value,
-                expires_for_player=_expires_for_player(
-                    effect.duration,
-                    frame.controller,
-                    self.state.active_player,
-                ),
-            )
-        else:
-            target.remove_attack_restriction(restriction)
-
-    def _execute_targeting_restriction(
-        self, effect: EffectOperation, frame: EffectFrame, target_id: int | None, *, add: bool
-    ) -> None:
-        if effect.restriction is None:
-            raise IllegalCommand(f"{effect.kind.value} requires a restriction")
-        target = self._find_board_entity(target_id)
-        if not isinstance(target, Unit):
-            raise IllegalCommand("Targeting restriction target must be a follower")
-        from swb.engine.state import TargetingRestriction
-        restriction = TargetingRestriction(effect.restriction)
-        if add:
-            target.add_targeting_restriction(
-                restriction,
-                duration=effect.duration.value,
-                expires_for_player=_expires_for_player(
-                    effect.duration,
-                    frame.controller,
-                    self.state.active_player,
-                ),
-            )
-        else:
-            target.remove_targeting_restriction(restriction)
-
-    def _execute_spellboost_hand(
-        self,
-        effect: EffectOperation,
-        frame: EffectFrame,
-        target_id: int | None,
-    ) -> None:
-        amount = effect.amount
-        if effect.amount_expr is not None:
-            amount = evaluate_expression(
-                effect.amount_expr,
-                self._build_eval_context(frame, target_id),
-            )
-        if amount <= 0:
-            return
-
-        if target_id is None:
-            return
-        hand_card = self._find_hand_card(frame.controller, target_id)
-        if not isinstance(hand_card, HandCard):
-            return
-
-        hand_card.apply_spellboost(amount)
-        self._emit(
-            GameEvent(
-                EventType.SPELLBOOSTED,
-                frame.controller,
-                source_id=hand_card.entity_id,
-                amount=amount,
-                metadata={
-                    "card_id": hand_card.card_id,
-                    "spellboost_count": hand_card.spellboost_count,
-                    "source_card_id": frame.source_card_id,
-                    "source_entity_id": frame.source_entity_id,
-                },
-            )
-        )
-
-    def _execute_necromancy(
-        self, effect: EffectOperation, frame: EffectFrame, target_id: int | None,
-    ) -> None:
-        cost = effect.amount
-        if effect.amount_expr is not None:
-            cost = evaluate_expression(effect.amount_expr, self._build_eval_context(frame, target_id))
-        player = self.players[frame.controller]
-        before = player.shadows
-        if not player.consume_shadows(cost):
-            return
-        self._emit(GameEvent(EventType.NECROMANCY_ACTIVATED, frame.controller, amount=cost,
-            metadata={"shadows_before": before, "shadows_after": player.shadows, "source_card_id": frame.source_card_id}))
-        self._log(frame.controller, f"死灵术 {cost}：墓场 {before} → {player.shadows}")
-        self._emit(
-            GameEvent(
-                EventType.SHADOWS_CHANGED,
-                frame.controller,
-                amount=cost,
-                metadata={
-                    "change": "spend",
-                    "shadows_before": before,
-                    "shadows_after": player.shadows,
-                },
-            )
-        )
-        self._queue_effects_from_frame(
-            frame,
-            effect.necromancy_operations,
-            label="死灵术",
-        )
-
-    def _execute_reanimate(
-        self, effect: EffectOperation, frame: EffectFrame, target_id: int | None,
-    ) -> None:
-        player = self.players[frame.controller]
-        max_cost = effect.amount
-        candidates = [
-            record
-            for record in self.state.destroyed_followers
-            if record.owner == frame.controller
-            and record.definition.cost <= max_cost
-            and is_reanimate_eligible(record)
-        ]
-        if not candidates:
-            if effect.target_key:
-                self._bind_targets(frame, effect.target_key, (), effect)
-            return
-        max_c = max(r.definition.cost for r in candidates)
-        best = [r for r in candidates if r.definition.cost == max_c]
-        chosen = self.random.choice(best)
-        unit = self._summon_follower_to_board(
-            frame.controller,
-            chosen.definition,
-            summon_cause="reanimate",
-            origin=CardOrigin.REANIMATED,
-            source_origin=chosen.source_origin or chosen.origin,
-        )
-        if unit is None:
-            if effect.target_key:
-                self._bind_targets(frame, effect.target_key, (), effect)
-            return
-        if effect.target_key:
-            self._bind_targets(
-                frame,
-                effect.target_key,
-                (unit.entity_id,),
-                effect,
-            )
-        self._emit(GameEvent(EventType.REANIMATE_RESOLVED, frame.controller,
-            amount=max_cost,
-            metadata={"reanimated_card_id": chosen.definition.card_id, "new_entity_id": unit.entity_id,
-                       "source_card_id": frame.source_card_id,
-                       "origin": CardOrigin.REANIMATED.value,
-                       "derived": True,
-                       "token": is_token_definition(chosen.definition) or chosen.token,
-                       "was_derived": chosen.derived,
-                       "was_token": chosen.token,
-                       "source_origin": (chosen.source_origin or chosen.origin).value}))
-        self._log(frame.controller, f"亡者召还：{chosen.definition.name} ({unit.attack}/{unit.health})")
-        self._emit(GameEvent(EventType.FOLLOWER_SUMMONED, frame.controller, source_id=unit.entity_id,
-            metadata={"source": unit, "card_id": unit.definition.card_id, "via": "reanimate",
-                       "origin": unit.origin.value, "derived": is_derived(unit.origin),
-                       "token": is_token_definition(unit.definition) or unit.origin is CardOrigin.TOKEN}))
-
-    def _execute_summon_from_graveyard(
-        self, effect: EffectOperation, frame: EffectFrame, target_id: int | None,
-    ) -> None:
-        player = self.players[frame.controller]
-        gc = next((g for g in player.graveyard if g.entity_id == target_id), None)
-        if gc is None:
-            return
-        unit = self._summon_follower_to_board(
-            frame.controller,
-            gc.definition,
-            summon_cause="summon_from_graveyard",
-            entity_id=gc.entity_id,
-            origin=gc.origin,
-            source_origin=gc.source_origin,
-        )
-        if unit is None:
-            return
-        player.graveyard.remove(gc)
-        self._emit(GameEvent(EventType.GRAVEYARD_CARD_SUMMONED, frame.controller,
-            source_id=unit.entity_id,
-            metadata={
-                "card_id": gc.definition.card_id,
-                "entity_id": unit.entity_id,
-                "source_card_id": frame.source_card_id,
-                "from_zone": "graveyard",
-                "to_zone": "board",
-                "cause": "summon_from_graveyard",
-                "origin": gc.origin.value,
-                "derived": gc.derived,
-                "token": gc.token,
-            }))
-        self._log(frame.controller, f"从墓地召唤：{gc.definition.name} ({unit.attack}/{unit.health})")
-        self._emit(GameEvent(EventType.FOLLOWER_SUMMONED, frame.controller, source_id=unit.entity_id,
-            metadata={"source": unit, "card_id": unit.definition.card_id, "via": "summon_from_graveyard",
-                       "origin": unit.origin.value, "derived": is_derived(unit.origin),
-                       "token": is_token_definition(unit.definition) or unit.origin is CardOrigin.TOKEN}))
-
-    def _execute_return_from_graveyard_to_hand(
-        self, effect: EffectOperation, frame: EffectFrame, target_id: int | None,
-    ) -> None:
-        player = self.players[frame.controller]
-        gc = next((g for g in player.graveyard if g.entity_id == target_id), None)
-        if gc is None or not is_graveyard_return_eligible(gc):
-            return
-        if len(player.hand) >= self.config.max_hand:
-            return
-        player.graveyard.remove(gc)
-        hand_card = self._make_hand_card(
-            gc.definition,
-            gc.entity_id,
-            origin=gc.origin,
-            source_origin=gc.source_origin,
-        )
-        player.hand.append(hand_card)
-        player.hand_entity_ids.append(hand_card.entity_id)
-        self._emit(GameEvent(EventType.GRAVEYARD_CARD_RETURNED, frame.controller,
-            source_id=frame.source_entity_id,
-            target_id=gc.entity_id,
-            metadata={
-                "card_id": gc.definition.card_id,
-                "entity_id": gc.entity_id,
-                "source_card_id": frame.source_card_id,
-                "from_zone": "graveyard",
-                "to_zone": "hand",
-                "cause": "return_from_graveyard",
-                "origin": gc.origin.value,
-                "derived": gc.derived,
-                "token": gc.token,
-            }))
-        self._log(frame.controller, f"从墓地回手：{gc.definition.name}")
-
-    def _execute_banish_from_graveyard(
-        self, effect: EffectOperation, frame: EffectFrame, target_id: int | None,
-    ) -> None:
-        player = self.players[frame.controller]
-        gc = next((g for g in player.graveyard if g.entity_id == target_id), None)
-        if gc is None:
-            return
-        player.graveyard.remove(gc)
-        player.banished.append(gc.definition)
-        self._emit(GameEvent(EventType.GRAVEYARD_CARD_BANISHED, frame.controller,
-            source_id=frame.source_entity_id,
-            target_id=gc.entity_id,
-            metadata={
-                "card_id": gc.definition.card_id,
-                "entity_id": gc.entity_id,
-                "source_card_id": frame.source_card_id,
-                "from_zone": "graveyard",
-                "to_zone": "banished",
-                "cause": "banish_from_graveyard",
-            }))
-        self._log(frame.controller, f"从墓地消失：{gc.definition.name}")
 
     def _execute_gain_emblem(self, effect: EffectOperation, frame: EffectFrame) -> None:
         emblem_id = effect.emblem_id
@@ -12821,15 +8131,6 @@ class GameEngine:
                 target,
                 removal_cause="effect",
             )
-        for target in targets:
-            if target.definition.last_words:
-                self._queue_effects(
-                    self._emblem_effect_source_card(target.definition),
-                    None,
-                    target.definition.last_words,
-                    controller=player_index,
-                    label="纹章 谢幕曲", after_chain=True,
-                )
 
     def _emblem_effect_source_card(self, definition):
         source_card = (
@@ -14415,6 +9716,9 @@ class GameEngine:
                     raise IllegalCommand(
                         "Board capacity changed during direct-summon resolution"
                     )
+                if isinstance(deck_card, DeckCard):
+                    for modifier in deck_card.stat_modifiers:
+                        unit.add_stat_modifier(modifier)
                 metadata["source"] = unit
                 summoned_entity_ids.append(unit.entity_id)
                 self._log(
@@ -15064,6 +10368,14 @@ class GameEngine:
     def _execute_banish(self, target_id: int | None, frame: EffectFrame) -> None:
         entity = self._find_board_entity(target_id)
         owner = self._entity_owner(entity.entity_id)
+        if isinstance(entity, Unit):
+            # Keep the departing instance for subsequent copies in this effect chain.
+            for key, snapshots in frame._target_binding_snapshots.items():
+                frame._target_binding_snapshots[key] = tuple(
+                    replace(snapshot, banished_unit=entity)
+                    if snapshot.entity_id == target_id else snapshot
+                    for snapshot in snapshots
+                )
         self._banish_board_entity(entity, owner)
 
     def _execute_banish_same_name(
@@ -15348,7 +10660,7 @@ class GameEngine:
                     else hand_card
                 )
                 insert_pos = self.random.randint(0, len(player.deck))
-                player.deck.insert(insert_pos, card_def)
+                player.deck.insert(insert_pos, DeckCard.from_hand(hand_card))
                 self._log(
                     frame.controller,
                     f"{card_def.name} 返回牌组",
@@ -16455,1883 +11767,6 @@ class GameEngine:
             )
             self._resolve_event_queue()
 
-    def assert_invariants(self) -> None:
-        """Raise IllegalCommand if the mutable game state is internally invalid."""
-        state = self.state
-        if len(state.players) != 2:
-            raise IllegalCommand("Invariant failed: game must have exactly two players")
-        if state.active_player not in (0, 1):
-            raise IllegalCommand(
-                f"Invariant failed: active_player out of range: {state.active_player}"
-            )
-        if state.first_player not in (0, 1):
-            raise IllegalCommand(
-                f"Invariant failed: first_player out of range: {state.first_player}"
-            )
-        if (
-            len(state.mulligan_completed) != 2
-            or any(not isinstance(value, bool) for value in state.mulligan_completed)
-        ):
-            raise IllegalCommand(
-                "Invariant failed: mulligan completion state is invalid"
-            )
-        if state.turn < 1:
-            raise IllegalCommand(f"Invariant failed: turn must be positive: {state.turn}")
-        if state.next_entity_id <= 0:
-            raise IllegalCommand(
-                f"Invariant failed: next_entity_id must be positive: {state.next_entity_id}"
-            )
-        if state.winner not in (None, 0, 1):
-            raise IllegalCommand(f"Invariant failed: invalid winner {state.winner!r}")
-        if state.terminated:
-            if state.phase is not Phase.FINISHED:
-                raise IllegalCommand("Invariant failed: terminated state must be FINISHED")
-        elif state.phase is Phase.FINISHED:
-            raise IllegalCommand("Invariant failed: FINISHED phase without termination")
-
-        attack_context = self._active_super_evolution_attack
-        if attack_context is not None:
-            if attack_context.controller not in (0, 1):
-                raise IllegalCommand(
-                    "Invariant failed: super-evolution attack controller out of range"
-                )
-            for field_name, value in (
-                ("attacker_id", attack_context.attacker_id),
-                ("target_id", attack_context.target_id),
-                ("attacker_card_id", attack_context.attacker_card_id),
-            ):
-                if (
-                    not isinstance(value, int)
-                    or isinstance(value, bool)
-                    or value <= 0
-                ):
-                    raise IllegalCommand(
-                        "Invariant failed: super-evolution attack "
-                        f"{field_name} must be positive"
-                    )
-            if not isinstance(attack_context.bonus_resolved, bool):
-                raise IllegalCommand(
-                    "Invariant failed: super-evolution attack bonus flag invalid"
-                )
-
-        if state.pending_choice is not None:
-            request = state.pending_choice
-            expected_choice_phase = (
-                Phase.MULLIGAN
-                if request.continuation_id == "match_mulligan"
-                else Phase.AWAITING_CHOICE
-            )
-            if state.phase is not expected_choice_phase:
-                raise IllegalCommand(
-                    "Invariant failed: pending_choice phase mismatch"
-                )
-            if request.player_index not in (0, 1):
-                raise IllegalCommand(
-                    f"Invariant failed: choice player out of range: {request.player_index}"
-                )
-            if not request.options:
-                raise IllegalCommand("Invariant failed: pending choice has no options")
-            if request.request_id < 0:
-                raise IllegalCommand(
-                    f"Invariant failed: negative choice request_id {request.request_id}"
-                )
-            if not isinstance(request.choice_kind, ChoiceKind):
-                raise IllegalCommand(
-                    f"Invariant failed: invalid choice_kind {request.choice_kind!r}"
-                )
-            if (
-                not isinstance(request.target_count, int)
-                or isinstance(request.target_count, bool)
-                or request.target_count <= 0
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: pending choice target_count must be positive"
-                )
-            if not isinstance(request.allow_duplicate_targets, bool):
-                raise IllegalCommand(
-                    "Invariant failed: pending choice duplicate-target policy must be boolean"
-                )
-            if not isinstance(request.selected_options, tuple):
-                raise IllegalCommand(
-                    "Invariant failed: pending choice selected_options must be a tuple"
-                )
-            if (
-                request.choice_kind is not ChoiceKind.FUSION
-                and len(request.selected_options) >= request.target_count
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: completed multi-target choice is still pending"
-                )
-            if any(
-                not isinstance(selected, ChoiceOption)
-                for selected in request.selected_options
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: pending choice selected_options contains invalid value"
-                )
-            selected_option_ids = [
-                selected.option_id for selected in request.selected_options
-            ]
-            if (
-                not request.allow_duplicate_targets
-                and len(selected_option_ids) != len(set(selected_option_ids))
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: pending choice contains duplicate selected targets"
-                )
-            if (
-                not request.allow_duplicate_targets
-                and set(selected_option_ids)
-                & {candidate.option_id for candidate in request.options}
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: selected target remains available when duplicates are forbidden"
-                )
-            if (
-                not request.allow_duplicate_targets
-                and len(request.selected_options) + len(request.options)
-                < request.target_count
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: pending choice cannot reach target_count"
-                )
-            for selected_index, selected in enumerate(request.selected_options):
-                zone = f"pending_choice selected_options[{selected_index}]"
-                if not isinstance(selected, ChoiceOption):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} is not ChoiceOption"
-                    )
-                if not isinstance(selected.option_id, str) or not selected.option_id:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} has empty option_id"
-                    )
-                if selected.entity_id is not None and selected.entity_id <= 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} has non-positive entity_id"
-                    )
-                if selected.entity_id is not None:
-                    matching_prefix = next(
-                        (
-                            prefix
-                            for prefix in ("entity:", "hand:")
-                            if selected.option_id.startswith(prefix)
-                        ),
-                        None,
-                    )
-                    if matching_prefix is not None:
-                        raw_target_id = selected.option_id[len(matching_prefix):]
-                        try:
-                            selected_target_id = int(raw_target_id)
-                        except ValueError as exc:
-                            raise IllegalCommand(
-                                f"Invariant failed: {zone} has malformed entity id"
-                            ) from exc
-                        if selected_target_id != selected.entity_id:
-                            raise IllegalCommand(
-                                f"Invariant failed: {zone} option_id mismatch"
-                            )
-                if (
-                    selected.leader_player_index is not None
-                    and selected.leader_player_index not in (0, 1)
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} leader_player_index out of range"
-                    )
-                if (
-                    selected.entity_id is not None
-                    and selected.leader_player_index is not None
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} cannot target both entity and leader"
-                    )
-                if selected.leader_player_index is not None:
-                    expected_option_id = f"leader:{selected.leader_player_index}"
-                    if selected.option_id != expected_option_id:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} leader option_id mismatch"
-                        )
-            seen_option_ids: set[str] = set()
-            for option_index, option in enumerate(request.options):
-                zone = f"pending_choice option[{option_index}]"
-                if not isinstance(option.option_id, str) or not option.option_id:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} has empty option_id"
-                    )
-                if option.option_id in seen_option_ids:
-                    raise IllegalCommand(
-                        f"Invariant failed: duplicate choice option_id {option.option_id!r}"
-                    )
-                seen_option_ids.add(option.option_id)
-                if option.entity_id is not None and option.entity_id <= 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} has non-positive entity_id "
-                        f"{option.entity_id}"
-                    )
-                if option.entity_id is not None:
-                    for prefix in ("entity:", "hand:"):
-                        if not option.option_id.startswith(prefix):
-                            continue
-                        raw_target_id = option.option_id[len(prefix):]
-                        try:
-                            option_target_id = int(raw_target_id)
-                        except ValueError as exc:
-                            raise IllegalCommand(
-                                f"Invariant failed: {zone} {prefix} option_id "
-                                f"has malformed entity id {raw_target_id!r}"
-                            ) from exc
-                        if option_target_id != option.entity_id:
-                            raise IllegalCommand(
-                                f"Invariant failed: {zone} {prefix} option_id mismatch: "
-                                f"{option_target_id} != {option.entity_id}"
-                            )
-                        break
-                if (
-                    option.leader_player_index is not None
-                    and option.leader_player_index not in (0, 1)
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} leader_player_index out of range: "
-                        f"{option.leader_player_index}"
-                    )
-                if option.entity_id is not None and option.leader_player_index is not None:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} cannot target both entity and leader"
-                    )
-                if option.leader_player_index is not None:
-                    expected_option_id = f"leader:{option.leader_player_index}"
-                    if option.option_id != expected_option_id:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} leader option_id mismatch: "
-                            f"{option.option_id!r} != {expected_option_id!r}"
-                        )
-        elif state.phase in (Phase.AWAITING_CHOICE, Phase.MULLIGAN):
-            raise IllegalCommand(
-                "Invariant failed: decision phase without pending_choice"
-            )
-
-        for key, count in state.listener_activation_counts.items():
-            if (
-                not isinstance(key, tuple)
-                or len(key) != 3
-                or any(
-                    not isinstance(value, int)
-                    or isinstance(value, bool)
-                    or value < (0 if index == 2 else 1)
-                    for index, value in enumerate(key)
-                )
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: invalid card-listener activation key"
-                )
-            if (
-                not isinstance(count, int)
-                or isinstance(count, bool)
-                or count <= 0
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: card-listener activation count must be positive"
-                )
-        if not state.listener_once_per_turn_used.issubset(
-            state.listener_activation_counts
-        ):
-            raise IllegalCommand(
-                "Invariant failed: card-listener turn limit lacks activation count"
-            )
-        for batch_id, batch in self._listener_batches.items():
-            if (
-                not isinstance(batch_id, int)
-                or isinstance(batch_id, bool)
-                or batch_id <= 0
-                or not isinstance(batch, dict)
-                or not isinstance(batch.get("records"), list)
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: invalid card-listener batch"
-                )
-        if (
-            not isinstance(self._next_listener_batch_id, int)
-            or isinstance(self._next_listener_batch_id, bool)
-            or self._next_listener_batch_id <= max(
-                self._listener_batches,
-                default=0,
-            )
-        ):
-            raise IllegalCommand(
-                "Invariant failed: next card-listener batch id is not ahead"
-            )
-
-        seen_entities: dict[int, str] = {}
-
-        def remember(entity_id: int, zone: str) -> None:
-            if entity_id <= 0:
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} has non-positive entity_id {entity_id}"
-                )
-            previous = seen_entities.get(entity_id)
-            if previous is not None:
-                raise IllegalCommand(
-                    f"Invariant failed: entity_id {entity_id} appears in both "
-                    f"{previous} and {zone}"
-                )
-            seen_entities[entity_id] = zone
-
-        for player_index, player in enumerate(state.players):
-            prefix = f"player {player_index + 1}"
-            fusion_material_ids = [
-                material.entity_id for material in player.fusion_materials
-            ]
-            if len(fusion_material_ids) != len(set(fusion_material_ids)):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} has duplicate fusion material ids"
-                )
-            fusion_sequences = [
-                material.consumed_sequence for material in player.fusion_materials
-            ]
-            if len(fusion_sequences) != len(set(fusion_sequences)):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} has duplicate fusion sequences"
-                )
-            if player._next_fusion_sequence <= max(fusion_sequences, default=0):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} next fusion sequence is not ahead"
-                )
-            fusion_material_id_set = set(fusion_material_ids)
-            for material_index, material in enumerate(player.fusion_materials):
-                zone = f"{prefix} fusion_materials[{material_index}]"
-                if material.owner != player_index:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} owner mismatch"
-                    )
-                if material.consumed_sequence <= 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} consumed_sequence must be positive"
-                    )
-                if material.fused_into_entity_id <= 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} fused target id must be positive"
-                    )
-                if any(
-                    inherited not in fusion_material_id_set
-                    for inherited in material.inherited_material_ids
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} inherited material is missing"
-                    )
-                remember(material.entity_id, zone)
-            if len(player.hand) != len(player.hand_entity_ids):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} hand/entity_id length mismatch"
-                )
-            if len(player.hand) > self.config.max_hand:
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} hand exceeds max_hand"
-                )
-            if len(player.board) > self.config.max_board:
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} board exceeds max_board"
-                )
-            if (
-                len(player.faiths) + len(player.emblems)
-                > self.config.leader_area_limit
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} leader area exceeds limit"
-                )
-            if not (0 <= player.max_mana <= self.config.max_mana):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} max_mana out of range: {player.max_mana}"
-                )
-            if not (0 <= player.mana <= self._effective_mana_cap(player)):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} mana out of range: {player.mana}/{player.max_mana}"
-                )
-            if (
-                not isinstance(player.extra_pp_available, bool)
-                or not isinstance(player.extra_pp_refresh_done, bool)
-                or not isinstance(
-                    getattr(player, "extra_pp_pending", False),
-                    bool,
-                )
-                or not isinstance(player.extra_pp_uses, int)
-                or isinstance(player.extra_pp_uses, bool)
-                or not 0 <= player.extra_pp_uses <= 2
-                or (
-                    player.extra_pp_active_turn is not None
-                    and (
-                        not isinstance(player.extra_pp_active_turn, int)
-                        or isinstance(player.extra_pp_active_turn, bool)
-                        or player.extra_pp_active_turn != self.turn
-                    )
-                )
-                or (
-                    self._extra_pp_is_pending(player)
-                    and (
-                        player.extra_pp_active_turn != self.turn
-                        or player.extra_pp_available
-                        or player.mana < 1
-                    )
-                )
-                or (
-                    player.extra_pp_active_turn is None
-                    and self._extra_pp_is_pending(player)
-                )
-                or (
-                    player.extra_pp_active_turn is not None
-                    and player.extra_pp_available
-                )
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} extra PP state is invalid"
-                )
-            if (
-                player_index == state.first_player
-                and (
-                    player.extra_pp_available
-                    or player.extra_pp_uses
-                    or player.extra_pp_refresh_done
-                    or player.extra_pp_active_turn is not None
-                    or self._extra_pp_is_pending(player)
-                )
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} first player has extra PP"
-                )
-            if player.max_health < 1:
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} max_health is below 1: "
-                    f"{player.max_health}"
-                )
-            if player.health < 0 or player.health > player.max_health:
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} health out of range: "
-                    f"{player.health}/{player.max_health}"
-                )
-            if (
-                isinstance(player.leader_barrier_charges, bool)
-                or not isinstance(player.leader_barrier_charges, int)
-                or player.leader_barrier_charges < 0
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} leader barrier charges are invalid"
-                )
-            modifier_ids = [
-                modifier.modifier_id
-                for modifier in player.leader_damage_modifiers
-            ]
-            if len(modifier_ids) != len(set(modifier_ids)):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} has duplicate leader damage modifier ids"
-                )
-            for modifier in player.leader_damage_modifiers:
-                if modifier.modifier_id <= 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} leader damage modifier id is not positive"
-                    )
-                if modifier.duration == ModifierDuration.WHILE_SOURCE_IN_PLAY.value:
-                    if (
-                        modifier.source_controller not in (0, 1)
-                        or modifier.source_entity_id is None
-                        or modifier.source_entity_id <= 0
-                        or modifier.source_card_id is None
-                        or modifier.source_card_id <= 0
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {prefix} source-bound leader modifier is invalid"
-                        )
-                if modifier.mode not in {mode.value for mode in LeaderDamageMode}:
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} leader damage modifier "
-                        "mode is invalid"
-                    )
-            for name, value in (
-                ("fatigue", player.fatigue),
-                ("evolution_points", player.evolution_points),
-                ("super_evolution_points", player.super_evolution_points),
-                ("turns_started", player.turns_started),
-                ("followers_evolved_this_match", player.followers_evolved_this_match),
-                ("cards_played_this_turn", player.cards_played_this_turn),
-                ("follower_attacks_this_turn", player.follower_attacks_this_turn),
-                ("followers_destroyed_this_turn", player.followers_destroyed_this_turn),
-                ("cooperation", player.cooperation),
-                ("shadows", player.shadows),
-            ):
-                if value < 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} {name} is negative: {value}"
-                    )
-            if not isinstance(player.empty_deck_outcome, EmptyDeckOutcome):
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} empty_deck_outcome is invalid: "
-                    f"{player.empty_deck_outcome!r}"
-                )
-
-            for deck_index, deck_entry in enumerate(player.deck):
-                zone = f"{prefix} deck[{deck_index}]"
-                if isinstance(deck_entry, CardDefinition):
-                    continue
-                if not isinstance(deck_entry, DeckCard):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} is not a card definition or DeckCard"
-                    )
-                modifier_ids = [
-                    modifier.modifier_id
-                    for modifier in deck_entry.cost_modifiers
-                ]
-                if (
-                    len(modifier_ids) != len(set(modifier_ids))
-                    or any(modifier_id <= 0 for modifier_id in modifier_ids)
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} has invalid cost modifier ids"
-                    )
-                for modifier in deck_entry.cost_modifiers:
-                    if modifier.mode not in {
-                        mode.value for mode in CostChangeMode
-                    }:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} has invalid cost modifier mode"
-                        )
-                    if (
-                        modifier.duration != ModifierDuration.PERMANENT.value
-                        or modifier.expires_for_player is not None
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} has non-permanent cost modifier"
-                        )
-                deck_stat_modifier_ids = [
-                    modifier.modifier_id
-                    for modifier in deck_entry.stat_modifiers
-                ]
-                if (
-                    len(deck_stat_modifier_ids)
-                    != len(set(deck_stat_modifier_ids))
-                    or any(
-                        modifier_id <= 0
-                        for modifier_id in deck_stat_modifier_ids
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} has invalid stat modifier ids"
-                    )
-                if (
-                    deck_entry.stat_modifiers
-                    and deck_entry.card_type != "随从"
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} has stat modifiers but is "
-                        "not a follower"
-                    )
-                for modifier in deck_entry.stat_modifiers:
-                    if (
-                        modifier.duration
-                        != ModifierDuration.PERMANENT.value
-                        or modifier.expires_for_player is not None
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} has non-permanent stat modifier"
-                        )
-
-            for hand_index, hand_card in enumerate(player.hand):
-                if not isinstance(hand_card, HandCard):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] is not HandCard"
-                    )
-                expected = player.hand_entity_ids[hand_index]
-                if hand_card.entity_id != expected:
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] "
-                        f"entity_id {hand_card.entity_id} != hand_entity_ids {expected}"
-                    )
-                remember(hand_card.entity_id, f"{prefix} hand[{hand_index}]")
-                hand_cost_modifier_ids = [
-                    modifier.modifier_id
-                    for modifier in hand_card.cost_modifiers
-                ]
-                if (
-                    len(hand_cost_modifier_ids)
-                    != len(set(hand_cost_modifier_ids))
-                    or any(
-                        modifier_id <= 0
-                        for modifier_id in hand_cost_modifier_ids
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has "
-                        "invalid cost modifier ids"
-                    )
-                for modifier in hand_card.cost_modifiers:
-                    if modifier.mode not in {
-                        mode.value for mode in CostChangeMode
-                    } or modifier.duration not in {
-                        duration.value for duration in ModifierDuration
-                    }:
-                        raise IllegalCommand(
-                            f"Invariant failed: {prefix} hand[{hand_index}] has "
-                            "invalid cost modifier"
-                        )
-                hand_stat_modifier_ids = [
-                    modifier.modifier_id
-                    for modifier in hand_card.stat_modifiers
-                ]
-                if len(hand_stat_modifier_ids) != len(set(hand_stat_modifier_ids)):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has "
-                        "duplicate stat modifier ids"
-                    )
-                if any(modifier_id <= 0 for modifier_id in hand_stat_modifier_ids):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has a "
-                        "non-positive stat modifier id"
-                    )
-                if hand_card.stat_modifiers and hand_card.card_type != "随从":
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has "
-                        "stat modifiers but is not a follower"
-                    )
-                runtime_keyword_values = (
-                    set(hand_card.permanent_keywords)
-                    | set(hand_card.removed_keywords)
-                    | {
-                        modifier.keyword
-                        for modifier in hand_card.temporary_keywords
-                    }
-                    | {
-                        modifier.keyword
-                        for modifier in hand_card.temporary_keyword_removals
-                    }
-                )
-                if not hand_card.printed_keyword_overrides.issubset(
-                    RUNTIME_UNIT_KEYWORDS
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has "
-                        "an unsupported printed keyword override"
-                    )
-                if runtime_keyword_values and hand_card.card_type != "随从":
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has "
-                        "runtime keywords but is not a follower"
-                    )
-                if not runtime_keyword_values.issubset(RUNTIME_UNIT_KEYWORDS):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has "
-                        "an unsupported runtime keyword"
-                    )
-                if hand_card.permanent_keywords & hand_card.removed_keywords:
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has "
-                        "contradictory permanent keyword state"
-                    )
-                if not isinstance(hand_card.effect_destroy_immunity, bool):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has "
-                        "invalid effect-destroy-immunity state"
-                    )
-                if (
-                    hand_card.granted_last_words
-                    or hand_card.effect_destroy_immunity
-                ) and hand_card.card_type != "随从":
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has "
-                        "follower-only granted abilities"
-                    )
-                if (
-                    not isinstance(hand_card.granted_last_words, list)
-                    or any(
-                        not isinstance(granted_ability, tuple)
-                        or not granted_ability
-                        or any(
-                            not isinstance(operation, EffectOperation)
-                            for operation in granted_ability
-                        )
-                        for granted_ability in hand_card.granted_last_words
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has "
-                        "invalid granted last words"
-                    )
-                for modifier in (
-                    *hand_card.temporary_keywords,
-                    *hand_card.temporary_keyword_removals,
-                ):
-                    if modifier.duration not in {
-                        duration.value for duration in ModifierDuration
-                    } or modifier.duration == ModifierDuration.PERMANENT.value:
-                        raise IllegalCommand(
-                            f"Invariant failed: {prefix} hand[{hand_index}] has "
-                            "an invalid temporary keyword duration"
-                        )
-                if len(hand_card.fused_material_ids) != len(set(hand_card.fused_material_ids)):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has duplicate fused materials"
-                    )
-                if (
-                    not isinstance(hand_card.evolutions_while_in_hand, int)
-                    or isinstance(hand_card.evolutions_while_in_hand, bool)
-                    or hand_card.evolutions_while_in_hand < 0
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has invalid "
-                        "evolutions_while_in_hand"
-                    )
-                if (
-                    not isinstance(hand_card.union_burst_gauge_bonus, int)
-                    or isinstance(hand_card.union_burst_gauge_bonus, bool)
-                    or hand_card.union_burst_gauge_bonus < 0
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has invalid "
-                        "union_burst_gauge_bonus"
-                    )
-                if any(
-                    material_id not in fusion_material_id_set
-                    for material_id in hand_card.fused_material_ids
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] references missing fusion material"
-                    )
-                if (
-                    hand_card.fusion_used_turn is not None
-                    and (
-                        hand_card.fusion_used_turn <= 0
-                        or hand_card.fusion_used_turn > state.turn
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} hand[{hand_index}] has invalid fusion turn"
-                    )
-
-            for board_index, entity in enumerate(player.board):
-                zone = f"{prefix} board[{board_index}]"
-                if not isinstance(entity, (Unit, Amulet)):
-                    raise IllegalCommand(f"Invariant failed: {zone} is not a board entity")
-                remember(entity.entity_id, zone)
-                if len(entity.fused_material_ids) != len(set(entity.fused_material_ids)):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} has duplicate fused materials"
-                    )
-                if any(
-                    material_id not in fusion_material_id_set
-                    for material_id in entity.fused_material_ids
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} references missing fusion material"
-                    )
-                if isinstance(entity, Unit):
-                    if not isinstance(entity.printed_abilities_removed, bool):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} ability-removal flag is invalid"
-                        )
-                    if not isinstance(entity.last_words_removed, bool):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} last-words-removal flag is invalid"
-                        )
-                    if not isinstance(entity.effect_destroy_immunity, bool):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} effect-destroy-immunity "
-                            "flag is invalid"
-                        )
-                    if (
-                        not isinstance(entity.granted_last_words, list)
-                        or any(
-                            not isinstance(granted_ability, tuple)
-                            or not granted_ability
-                            or any(
-                                not isinstance(operation, EffectOperation)
-                                for operation in granted_ability
-                            )
-                            for granted_ability in entity.granted_last_words
-                        )
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} has invalid granted last words"
-                        )
-                    if (
-                        not isinstance(entity.turn_end_destroy_timings, set)
-                        or any(
-                            not isinstance(timing, TurnEndDestroyTiming)
-                            for timing in entity.turn_end_destroy_timings
-                        )
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} has invalid turn-end "
-                            "destroy timings"
-                        )
-                    if (
-                        not isinstance(entity.turn_end_banish_timings, set)
-                        or any(
-                            not isinstance(timing, TurnEndDestroyTiming)
-                            for timing in entity.turn_end_banish_timings
-                        )
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} has invalid turn-end "
-                            "banish timings"
-                        )
-                    if (
-                        not isinstance(
-                            entity.granted_turn_end_abilities,
-                            list,
-                        )
-                        or any(
-                            not isinstance(
-                                ability,
-                                GrantedTurnEndAbility,
-                            )
-                            or not isinstance(
-                                ability.timing,
-                                TurnEndDestroyTiming,
-                            )
-                            or not isinstance(ability.operations, tuple)
-                            or not ability.operations
-                            or any(
-                                not isinstance(
-                                    operation,
-                                    EffectOperation,
-                                )
-                                for operation in ability.operations
-                            )
-                            for ability in entity.granted_turn_end_abilities
-                        )
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} has invalid granted "
-                            "turn-end abilities"
-                        )
-                    if (
-                        not isinstance(entity.random_choice_history, dict)
-                        or any(
-                            not isinstance(key, str)
-                            or not key
-                            or not isinstance(indices, tuple)
-                            or len(indices) != len(set(indices))
-                            or any(
-                                isinstance(index, bool)
-                                or not isinstance(index, int)
-                                or index < 0
-                                for index in indices
-                            )
-                            for key, indices
-                            in entity.random_choice_history.items()
-                        )
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} has invalid random "
-                            "choice history"
-                        )
-                    if entity.attack < 0:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} attack is negative"
-                        )
-                    if entity.max_health < 1:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} max_health is below 1"
-                        )
-                    if entity.health <= 0:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} has non-positive health"
-                        )
-                    if entity.health > entity.max_health:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} health exceeds max_health"
-                        )
-                    if entity.attacks_remaining < 0:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} attacks_remaining is negative"
-                        )
-                    if entity.attacks_remaining > entity.attacks_per_turn:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} attacks_remaining exceeds capacity"
-                        )
-                    for modifier in entity.attack_capacity_modifiers:
-                        if modifier.attacks_per_turn < 1:
-                            raise IllegalCommand(
-                                f"Invariant failed: {zone} attack capacity is not positive"
-                            )
-                        if modifier.duration not in {
-                            duration.value for duration in ModifierDuration
-                        }:
-                            raise IllegalCommand(
-                                f"Invariant failed: {zone} attack capacity duration is invalid"
-                            )
-                    if entity.super_evolved:
-                        if entity.super_evolved_turn is None:
-                            raise IllegalCommand(
-                                f"Invariant failed: {zone} super_evolved without turn stamp"
-                            )
-                        if entity.super_evolved_turn <= 0:
-                            raise IllegalCommand(
-                                f"Invariant failed: {zone} super_evolved_turn is not positive"
-                            )
-                        if entity.super_evolved_turn > state.turn:
-                            raise IllegalCommand(
-                                f"Invariant failed: {zone} super_evolved_turn is in the future"
-                            )
-                    elif entity.super_evolved_turn is not None:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} super_evolved_turn without super_evolved"
-                        )
-                    if entity.barrier_charges < 0:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} barrier_charges is negative"
-                        )
-                else:
-                    if entity.countdown is not None and entity.countdown < 0:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} countdown is negative"
-                        )
-                    if entity.play_mode_id is not None and (
-                        not isinstance(entity.play_mode_id, str)
-                        or not entity.play_mode_id
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} play_mode_id is invalid"
-                        )
-                    if entity.activated_turn is not None and (
-                        not isinstance(entity.activated_turn, int)
-                        or isinstance(entity.activated_turn, bool)
-                        or entity.activated_turn <= 0
-                        or entity.activated_turn > state.turn
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} activated_turn is invalid"
-                        )
-                    is_earth_sigil = self._is_earth_sigil_amulet(entity)
-                    if entity.evidence_count < 0 or (entity.evidence_count and entity.definition.tribe_id != 21):
-                        raise IllegalCommand(f"Invariant failed: {zone} invalid Evidence count")
-                    if entity.earth_sigil_count < 0:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} earth_sigil_count is negative"
-                        )
-                    if not is_earth_sigil and entity.earth_sigil_count != 0:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} non-Earth-Sigil amulet "
-                            "has earth_sigil_count"
-                        )
-                    if (
-                        is_earth_sigil
-                        and entity.earth_sigil_count == 0
-                        and not entity.pending_destroy
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} Earth Sigil has zero count "
-                            "without pending destruction"
-                        )
-
-            earth_sigil_amulets = [
-                entity
-                for entity in player.board
-                if self._is_earth_sigil_amulet(entity)
-            ]
-            if len(earth_sigil_amulets) > 1:
-                raise IllegalCommand(
-                    f"Invariant failed: {prefix} has multiple Earth Sigil amulets"
-                )
-
-            for grave_index, graveyard_card in enumerate(player.graveyard):
-                zone = f"{prefix} graveyard[{grave_index}]"
-                if graveyard_card.owner != player_index:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} owner mismatch"
-                    )
-                if graveyard_card.entered_sequence <= 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} entered_sequence must be positive"
-                    )
-                remember(graveyard_card.entity_id, zone)
-
-            emblem_ids: set[str] = set()
-            for emblem_index, emblem in enumerate(player.emblems):
-                zone = f"{prefix} emblems[{emblem_index}]"
-                if emblem.controller != player_index:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} controller mismatch"
-                    )
-                if emblem.created_sequence <= 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} created_sequence must be positive"
-                    )
-                if emblem.countdown is not None and emblem.countdown < 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} countdown is negative"
-                    )
-                if emblem.emblem_id in emblem_ids:
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} has duplicate emblem "
-                        f"{emblem.emblem_id!r}"
-                    )
-                emblem_ids.add(emblem.emblem_id)
-                if (
-                    not isinstance(emblem.random_choice_history, dict)
-                    or any(
-                        not isinstance(key, str)
-                        or not key
-                        or not isinstance(indices, tuple)
-                        or len(indices) != len(set(indices))
-                        or any(
-                            isinstance(index, bool)
-                            or not isinstance(index, int)
-                            or index < 0
-                            for index in indices
-                        )
-                        for key, indices
-                        in emblem.random_choice_history.items()
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} has invalid random choice history"
-                    )
-                remember(emblem.entity_id, zone)
-
-            faith_ids: set[str] = set()
-            for faith_index, faith in enumerate(player.faiths):
-                zone = f"{prefix} faiths[{faith_index}]"
-                if faith.controller != player_index:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} controller mismatch"
-                    )
-                if faith.created_sequence <= 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} created_sequence must be positive"
-                    )
-                if (
-                    not isinstance(faith.value, int)
-                    or isinstance(faith.value, bool)
-                    or faith.value < 0
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} value is invalid"
-                    )
-                if (
-                    not isinstance(faith.mode_selection_bonus, int)
-                    or isinstance(faith.mode_selection_bonus, bool)
-                    or faith.mode_selection_bonus < 0
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} mode selection bonus is invalid"
-                    )
-                if faith.faith_id in faith_ids:
-                    raise IllegalCommand(
-                        f"Invariant failed: {prefix} has duplicate faith "
-                        f"{faith.faith_id!r}"
-                    )
-                faith_ids.add(faith.faith_id)
-                granted_sequences = [
-                    ability.granted_sequence
-                    for ability in faith.granted_abilities
-                ]
-                if (
-                    len(granted_sequences) != len(set(granted_sequences))
-                    or any(sequence <= 0 for sequence in granted_sequences)
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} granted ability sequences are invalid"
-                    )
-                if faith._next_granted_ability_sequence <= max(
-                    granted_sequences, default=0
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} next granted ability sequence is not ahead"
-                    )
-                for ability_index, ability in enumerate(faith.granted_abilities):
-                    ability_zone = f"{zone}.granted_abilities[{ability_index}]"
-                    if (
-                        not isinstance(ability.ability_id, str)
-                        or not ability.ability_id
-                        or not isinstance(ability.trigger, FaithTrigger)
-                        or not isinstance(ability.operations, tuple)
-                        or not ability.operations
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {ability_zone} is invalid"
-                        )
-                remember(faith.entity_id, zone)
-
-        for frame_index, frame in enumerate(state.effect_stack):
-            zone = f"effect_stack[{frame_index}]"
-            if not isinstance(frame, EffectFrame):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} is not EffectFrame"
-                )
-            if frame.controller not in (0, 1):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} controller out of range"
-                )
-            if not isinstance(frame.operations, tuple):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} operations must be a tuple"
-                )
-            if not isinstance(frame.fusion_materials, tuple) or any(
-                not isinstance(material, FusionMaterial)
-                for material in frame.fusion_materials
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} fusion_materials must be a tuple of records"
-                )
-            if (
-                not isinstance(frame.next_index, int)
-                or isinstance(frame.next_index, bool)
-                or frame.next_index < 0
-                or frame.next_index > len(frame.operations)
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} next_index out of range: "
-                    f"{frame.next_index}/{len(frame.operations)}"
-                )
-            source_card_id = getattr(frame.source_card, "card_id", None)
-            if frame.source_card_id != source_card_id:
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} source_card_id mismatch"
-                )
-            if not isinstance(frame.source_name, str) or not frame.source_name:
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} source_name is empty"
-                )
-            if frame.source_entity_id is not None and frame.source_entity_id <= 0:
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} source_entity_id must be positive"
-                )
-            snapshot = frame.source_snapshot
-            if snapshot is not None:
-                if not isinstance(snapshot, SourceStateSnapshot):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} source_snapshot is invalid"
-                    )
-                if (
-                    snapshot.entity_id != frame.source_entity_id
-                    or snapshot.controller != frame.controller
-                    or snapshot.card_id != frame.source_card_id
-                    or snapshot.card_type != frame.source_card.card_type
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} source_snapshot identity mismatch"
-                    )
-                if any(
-                    value is not None
-                    and (
-                        not isinstance(value, int)
-                        or isinstance(value, bool)
-                    )
-                    for value in (snapshot.attack, snapshot.health)
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} source_snapshot stats are invalid"
-                    )
-                if (
-                    not isinstance(snapshot.evolved, bool)
-                    or not isinstance(snapshot.super_evolved, bool)
-                    or snapshot.super_evolved and not snapshot.evolved
-                    or not isinstance(snapshot.effective_keywords, frozenset)
-                    or any(
-                        not isinstance(keyword, str) or not keyword
-                        for keyword in snapshot.effective_keywords
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} source_snapshot state is invalid"
-                    )
-            if (
-                not isinstance(frame.source_spellboost_count, int)
-                or isinstance(frame.source_spellboost_count, bool)
-                or frame.source_spellboost_count < 0
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} source_spellboost_count is invalid"
-                )
-            if (
-                not isinstance(frame.source_cost, int)
-                or isinstance(frame.source_cost, bool)
-                or frame.source_cost < 0
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} source_cost is invalid"
-                )
-            if (
-                not isinstance(frame.distributed_value, int)
-                or isinstance(frame.distributed_value, bool)
-                or frame.distributed_value < 0
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} distributed_value is invalid"
-                )
-            if not isinstance(frame.label, str) or not frame.label:
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} label is empty"
-                )
-
-            def check_effect_target_id(value: int | None, field: str) -> None:
-                if value is None:
-                    return
-                if not isinstance(value, int) or isinstance(value, bool):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} {field} is not an integer target id"
-                    )
-                if _is_leader_target_id(value):
-                    leader_index = _leader_index_from_target_id(value)
-                    if leader_index not in (0, 1):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} {field} leader index out of range"
-                        )
-                elif value <= 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} {field} must be positive or leader"
-                    )
-
-            check_effect_target_id(frame.pending_target_id, "pending_target_id")
-            if not isinstance(frame.pending_target_ids, list):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} pending_target_ids must be a list"
-                )
-            if frame.pending_target_id is not None and frame.pending_target_ids:
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} has both single and multi pending targets"
-                )
-            for target_index, target_id in enumerate(frame.pending_target_ids):
-                check_effect_target_id(
-                    target_id,
-                    f"pending_target_ids[{target_index}]",
-                )
-            if not isinstance(frame._all_target_ids, list):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} _all_target_ids must be a list"
-                )
-            for target_index, target_id in enumerate(frame._all_target_ids):
-                check_effect_target_id(target_id, f"_all_target_ids[{target_index}]")
-            if (
-                not isinstance(frame._all_target_index, int)
-                or isinstance(frame._all_target_index, bool)
-                or frame._all_target_index < 0
-                or frame._all_target_index > len(frame._all_target_ids)
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} _all_target_index out of range"
-                )
-            if not isinstance(frame._target_bindings, dict):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} _target_bindings must be a dict"
-                )
-            for key, target_ids in frame._target_bindings.items():
-                if not isinstance(key, str) or not key:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} has invalid target binding key"
-                    )
-                if not isinstance(target_ids, tuple):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} target binding must be a tuple"
-                    )
-                for target_index, target_id in enumerate(target_ids):
-                    check_effect_target_id(
-                        target_id,
-                        f"_target_bindings[{key!r}][{target_index}]",
-                    )
-            if not isinstance(frame._target_binding_operations, dict):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} _target_binding_operations must be a dict"
-                )
-            if set(frame._target_binding_operations) != set(frame._target_bindings):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} target bindings and operations differ"
-                )
-            for key, operation in frame._target_binding_operations.items():
-                if key not in frame._target_bindings:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} target binding operation lacks target"
-                    )
-                if not isinstance(operation, EffectOperation):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} target binding operation is invalid"
-                    )
-                if (
-                    not frame._target_bindings[key]
-                    and not _operation_produces_output_binding(operation)
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} selected target binding is empty"
-                    )
-            if not isinstance(frame._target_binding_snapshots, dict):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} _target_binding_snapshots must be a dict"
-                )
-            if set(frame._target_binding_snapshots) != set(frame._target_bindings):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} target bindings and snapshots differ"
-                )
-            for key, snapshots in frame._target_binding_snapshots.items():
-                if not isinstance(snapshots, tuple) or len(snapshots) != len(
-                    frame._target_bindings[key]
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} target snapshots do not match binding"
-                    )
-                for snapshot_index, snapshot in enumerate(snapshots):
-                    if not isinstance(snapshot, BoundTargetSnapshot):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} target snapshot is invalid"
-                        )
-                    if snapshot.entity_id != frame._target_bindings[key][snapshot_index]:
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} target snapshot entity differs"
-                        )
-                    if (
-                        snapshot.controller not in (0, 1)
-                        or snapshot.zone not in {"board", "hand", "graveyard"}
-                        or not isinstance(snapshot.card_id, int)
-                        or isinstance(snapshot.card_id, bool)
-                        or snapshot.card_id <= 0
-                        or not isinstance(snapshot.card_type, str)
-                        or not snapshot.card_type
-                        or not isinstance(snapshot.card_name, str)
-                        or not isinstance(snapshot.cost, int)
-                        or isinstance(snapshot.cost, bool)
-                        or snapshot.cost < 0
-                        or not isinstance(snapshot.definition, CardDefinition)
-                        or snapshot.definition.card_id != snapshot.card_id
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {zone} target snapshot payload is invalid"
-                        )
-            if not isinstance(frame._decision_meta, dict):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} _decision_meta must be a dict"
-                )
-            for operation_index, operation in enumerate(frame.operations):
-                operation_zone = f"{zone} operation[{operation_index}]"
-                if not isinstance(operation, EffectOperation):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} is not EffectOperation"
-                    )
-                if not isinstance(operation.kind, EffectKind):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} kind is invalid"
-                    )
-                if not isinstance(operation.target, TargetKind):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} target is invalid"
-                    )
-                if (
-                    not isinstance(operation.target_count, int)
-                    or isinstance(operation.target_count, bool)
-                    or operation.target_count <= 0
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} target_count must be positive"
-                    )
-                if not isinstance(operation.allow_duplicate_targets, bool):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} duplicate-target policy is invalid"
-                    )
-                if not isinstance(operation.requires_full_target_count, bool):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} full-target policy is invalid"
-                    )
-                if (
-                    operation.turn_end_destroy_timing is not None
-                    and not isinstance(
-                        operation.turn_end_destroy_timing,
-                        TurnEndDestroyTiming,
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} turn-end destroy timing is invalid"
-                    )
-                if (
-                    operation.turn_end_banish_timing is not None
-                    and not isinstance(
-                        operation.turn_end_banish_timing,
-                        TurnEndDestroyTiming,
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} turn-end banish timing is invalid"
-                    )
-                if (
-                    operation.turn_end_ability_timing is not None
-                    and not isinstance(
-                        operation.turn_end_ability_timing,
-                        TurnEndDestroyTiming,
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} turn-end ability timing is invalid"
-                    )
-                if not isinstance(operation.exclude_source, bool):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} source-exclusion policy is invalid"
-                    )
-                if not isinstance(operation.exclude_attack_target, bool):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} attack-target exclusion policy is invalid"
-                    )
-                if not isinstance(operation.distinct_card_names, bool):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} distinct-name policy is invalid"
-                    )
-                if not isinstance(operation.highest_base_cost_only, bool):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} "
-                        "highest-cost policy is invalid"
-                    )
-                if not isinstance(operation.bind_successful_targets, bool):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} successful-binding policy is invalid"
-                    )
-                if (
-                    not isinstance(operation.keywords, tuple)
-                    or any(
-                        not isinstance(keyword, str) or not keyword
-                        for keyword in operation.keywords
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} keyword candidates are invalid"
-                    )
-                if (
-                    operation.history_filter is not None
-                    and not isinstance(operation.history_filter, HandFilter)
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} history filter is invalid"
-                    )
-                if operation.condition_target_key is not None and (
-                    operation.kind is not EffectKind.CONDITIONAL
-                    or not isinstance(operation.condition_target_key, str)
-                    or not operation.condition_target_key
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {operation_zone} condition target key is invalid"
-                    )
-                if operation.kind is EffectKind.CONSUME_FAITH:
-                    if (
-                        not isinstance(operation.faith_id, str)
-                        or not operation.faith_id
-                        or operation.amount <= 0
-                        or not operation.faith_operations
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {operation_zone} consume_faith payload is invalid"
-                        )
-                if operation.kind is EffectKind.GRANT_FAITH_ABILITY:
-                    if (
-                        not isinstance(operation.faith_id, str)
-                        or not operation.faith_id
-                        or not isinstance(operation.faith_ability_id, str)
-                        or not operation.faith_ability_id
-                        or operation.faith_trigger not in {
-                            trigger.value for trigger in FaithTrigger
-                        }
-                        or operation.faith_stacking not in {
-                            policy.value for policy in FaithAbilityStacking
-                        }
-                        or not operation.faith_operations
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {operation_zone} grant_faith_ability payload is invalid"
-                        )
-                if (
-                    operation.kind
-                    is EffectKind.GRANT_FAITH_MODE_SELECTION_BONUS
-                ):
-                    if (
-                        not isinstance(operation.faith_id, str)
-                        or not operation.faith_id
-                        or operation.amount <= 0
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {operation_zone} "
-                            "grant_faith_mode_selection_bonus payload is invalid"
-                        )
-                if operation.kind is EffectKind.GRANT_TURN_END_ABILITY:
-                    if (
-                        operation.turn_end_ability_timing is None
-                        or not operation.granted_operations
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {operation_zone} "
-                            "grant_turn_end_ability payload is invalid"
-                        )
-                if operation.kind is EffectKind.BUFF_DECK_CARDS:
-                    if (
-                        operation.deck_filter is None
-                        or operation.deck_filter.card_type != "随从"
-                        or (
-                            operation.amount == 0
-                            and operation.secondary_amount == 0
-                        )
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {operation_zone} "
-                            "buff_deck_cards payload is invalid"
-                        )
-                if operation.kind is EffectKind.RANDOM_DISTRIBUTE:
-                    if (
-                        not isinstance(operation.faith_id, str)
-                        or not operation.faith_id
-                        or len(operation.random_distribution_operations) < 2
-                        or any(
-                            not bucket
-                            for bucket in operation.random_distribution_operations
-                        )
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {operation_zone} random_distribute payload is invalid"
-                        )
-                if operation.kind is EffectKind.RANDOM_CHOICE:
-                    if (
-                        len(operation.random_choice_options) < 2
-                        or operation.amount < 1
-                        or operation.amount
-                        > len(operation.random_choice_options)
-                        or any(
-                            not option.operations
-                            for option in operation.random_choice_options
-                        )
-                        or (
-                            operation.random_choice_history_key is not None
-                            and (
-                                not isinstance(
-                                    operation.random_choice_history_key,
-                                    str,
-                                )
-                                or not operation.random_choice_history_key
-                            )
-                        )
-                    ):
-                        raise IllegalCommand(
-                            f"Invariant failed: {operation_zone} random_choice payload is invalid"
-                        )
-
-            def check_positive_int(value: int | None, field: str) -> None:
-                if value is None:
-                    return
-                if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} {field} must be positive"
-                    )
-
-            check_positive_int(frame.emblem_batch_id, "emblem_batch_id")
-            if frame.emblem_batch_id is None:
-                if any(
-                    value is not None
-                    for value in (
-                        frame.emblem_activation_owner,
-                        frame.emblem_activation_entity_id,
-                        frame.emblem_activation_trigger_index,
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} emblem activation fields require batch"
-                    )
-            else:
-                if frame.emblem_activation_owner not in (0, 1):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} emblem_activation_owner out of range"
-                    )
-                check_positive_int(
-                    frame.emblem_activation_entity_id,
-                    "emblem_activation_entity_id",
-                )
-                if (
-                    not isinstance(frame.emblem_activation_trigger_index, int)
-                    or isinstance(frame.emblem_activation_trigger_index, bool)
-                    or frame.emblem_activation_trigger_index < 0
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} emblem_activation_trigger_index invalid"
-                    )
-
-            check_positive_int(frame.listener_batch_id, "listener_batch_id")
-            listener_context_fields = (
-                frame.listener_activation_owner,
-                frame.listener_activation_zone,
-                frame.listener_activation_entity_id,
-                frame.listener_activation_card_id,
-                frame.listener_activation_definition_index,
-            )
-            has_listener_context = any(
-                value is not None for value in listener_context_fields
-            )
-            if frame.listener_batch_id is not None and not has_listener_context:
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} listener batch requires context"
-                )
-            if has_listener_context:
-                if frame.listener_activation_owner not in (0, 1):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} listener owner out of range"
-                    )
-                if frame.listener_activation_zone not in {
-                    item.value for item in ListenerZone
-                }:
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} listener zone is invalid"
-                    )
-                check_positive_int(
-                    frame.listener_activation_entity_id,
-                    "listener_activation_entity_id",
-                )
-                check_positive_int(
-                    frame.listener_activation_card_id,
-                    "listener_activation_card_id",
-                )
-                if (
-                    not isinstance(
-                        frame.listener_activation_definition_index,
-                        int,
-                    )
-                    or isinstance(
-                        frame.listener_activation_definition_index,
-                        bool,
-                    )
-                    or frame.listener_activation_definition_index < 0
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} listener definition index invalid"
-                    )
-                if (
-                    isinstance(frame.listener_activation_count, bool)
-                    or not isinstance(frame.listener_activation_count, int)
-                    or frame.listener_activation_count < 1
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} listener activation count invalid"
-                    )
-            elif frame.listener_activation_count != 0:
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} listener activation count "
-                    "requires listener context"
-                )
-            check_positive_int(
-                frame.event_source_entity_id,
-                "event_source_entity_id",
-            )
-            if (
-                frame.event_source_base_cost is not None
-                and (
-                    isinstance(frame.event_source_base_cost, bool)
-                    or not isinstance(frame.event_source_base_cost, int)
-                    or frame.event_source_base_cost < 0
-                )
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: {zone} event source base cost invalid"
-                )
-            check_positive_int(
-                frame.attack_target_entity_id,
-                "attack_target_entity_id",
-            )
-
-            check_positive_int(
-                frame.emblem_expiration_batch_id,
-                "emblem_expiration_batch_id",
-            )
-            if frame.emblem_expiration_batch_id is None:
-                if any(
-                    value is not None
-                    for value in (
-                        frame.expiring_emblem_owner,
-                        frame.expiring_emblem_entity_id,
-                    )
-                ):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} emblem expiration fields require batch"
-                    )
-            else:
-                if frame.expiring_emblem_owner not in (0, 1):
-                    raise IllegalCommand(
-                        f"Invariant failed: {zone} expiring_emblem_owner out of range"
-                    )
-                check_positive_int(
-                    frame.expiring_emblem_entity_id,
-                    "expiring_emblem_entity_id",
-                )
-        for event_index, event in enumerate(state.event_queue):
-            if event.player_index not in (0, 1):
-                raise IllegalCommand(
-                    f"Invariant failed: event_queue[{event_index}] player out of range"
-                )
-            if (
-                event.listener_sources is not None
-                and (
-                    not isinstance(event.listener_sources, tuple)
-                    or any(
-                        not isinstance(record, tuple)
-                        or len(record) != 4
-                        or record[0] not in (0, 1)
-                        or record[1] not in {
-                            zone.value for zone in ListenerZone
-                        }
-                        or not isinstance(record[2], int)
-                        or isinstance(record[2], bool)
-                        or record[2] <= 0
-                        or not isinstance(record[3], int)
-                        or isinstance(record[3], bool)
-                        or record[3] <= 0
-                        for record in event.listener_sources
-                    )
-                )
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: event_queue[{event_index}] "
-                    "listener source snapshot is invalid"
-                )
-            if (
-                event.emblem_sources is not None
-                and (
-                    not isinstance(event.emblem_sources, tuple)
-                    or any(
-                        not isinstance(record, tuple)
-                        or len(record) != 2
-                        or record[0] not in (0, 1)
-                        or not isinstance(record[1], int)
-                        or isinstance(record[1], bool)
-                        or record[1] <= 0
-                        for record in event.emblem_sources
-                    )
-                )
-            ):
-                raise IllegalCommand(
-                    f"Invariant failed: event_queue[{event_index}] "
-                    "emblem source snapshot is invalid"
-                )
-        death_sequences: set[int] = set()
-        for record in state.destroyed_followers:
-            if record.owner not in (0, 1):
-                raise IllegalCommand("Invariant failed: destroyed follower owner out of range")
-            if (
-                record.death_sequence <= 0
-                or record.death_sequence in death_sequences
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: destroyed follower death_sequence "
-                    "must be unique and positive"
-                )
-            death_sequences.add(record.death_sequence)
-            if record.definition.card_type != "随从":
-                raise IllegalCommand(
-                    "Invariant failed: destroyed follower definition is not a follower"
-                )
-            if (
-                not isinstance(record.destroyed_turn, int)
-                or isinstance(record.destroyed_turn, bool)
-                or record.destroyed_turn < 0
-                or record.destroyed_turn > state.turn
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: destroyed follower destroyed_turn is invalid"
-                )
-        for record in state.destroyed_amulets:
-            if record.owner not in (0, 1):
-                raise IllegalCommand(
-                    "Invariant failed: destroyed amulet owner out of range"
-                )
-            if (
-                record.death_sequence <= 0
-                or record.death_sequence in death_sequences
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: destroyed amulet death_sequence "
-                    "must be unique and positive"
-                )
-            death_sequences.add(record.death_sequence)
-            if record.play_mode_id is not None and (
-                not isinstance(record.play_mode_id, str)
-                or not record.play_mode_id
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: destroyed amulet play_mode_id is invalid"
-                )
-            if record.summon_countdown is not None and (
-                not isinstance(record.summon_countdown, int)
-                or isinstance(record.summon_countdown, bool)
-                or record.summon_countdown < 0
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: destroyed amulet summon_countdown is invalid"
-                )
-            if (
-                not isinstance(record.destroyed_turn, int)
-                or isinstance(record.destroyed_turn, bool)
-                or record.destroyed_turn < 0
-                or record.destroyed_turn > state.turn
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: destroyed amulet destroyed_turn is invalid"
-                )
-        follower_entry_sequences: set[int] = set()
-        for record in state.follower_entries:
-            if record.owner not in (0, 1):
-                raise IllegalCommand(
-                    "Invariant failed: follower entry owner out of range"
-                )
-            if (
-                record.entry_sequence <= 0
-                or record.entry_sequence in follower_entry_sequences
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: follower entry sequence must be unique and positive"
-                )
-            follower_entry_sequences.add(record.entry_sequence)
-            if (
-                not isinstance(record.entered_turn, int)
-                or isinstance(record.entered_turn, bool)
-                or record.entered_turn < 0
-                or record.entered_turn > state.turn
-            ):
-                raise IllegalCommand(
-                    "Invariant failed: follower entry entered_turn is invalid"
-                )
-            if record.definition.card_type != "随从":
-                raise IllegalCommand(
-                    "Invariant failed: follower entry definition is not a follower"
-                )
-            if not isinstance(record.entry_cause, str) or not record.entry_cause:
-                raise IllegalCommand(
-                    "Invariant failed: follower entry cause is invalid"
-                )
-        if (
-            state._next_follower_entry_sequence <= 0
-            or state._next_follower_entry_sequence
-            <= max(follower_entry_sequences, default=0)
-        ):
-            raise IllegalCommand(
-                "Invariant failed: next follower entry sequence is invalid"
-            )
-        for batch in state.death_queue:
-            if batch.batch_id <= 0:
-                raise IllegalCommand("Invariant failed: death batch id must be positive")
-            for record in batch.records:
-                if record.owner not in (0, 1):
-                    raise IllegalCommand("Invariant failed: death record owner out of range")
-                if (
-                    not isinstance(record.effective_keywords, frozenset)
-                    or any(
-                        not isinstance(keyword, str) or not keyword
-                        for keyword in record.effective_keywords
-                    )
-                ):
-                    raise IllegalCommand(
-                        "Invariant failed: death record keywords are invalid"
-                    )
-                if any(
-                    value is not None
-                    and (
-                        not isinstance(value, int)
-                        or isinstance(value, bool)
-                    )
-                    for value in (record.attack, record.health)
-                ):
-                    raise IllegalCommand(
-                        "Invariant failed: death record source stats are invalid"
-                    )
-                if (
-                    not isinstance(record.evolved, bool)
-                    or not isinstance(record.super_evolved, bool)
-                    or record.super_evolved and not record.evolved
-                ):
-                    raise IllegalCommand(
-                        "Invariant failed: death record evolution state is invalid"
-                    )
 
     def _record_event(self, event: GameEvent) -> None:
         """Record diagnostics without truncating the current transition."""
@@ -18360,7 +11795,7 @@ class GameEngine:
                 detail=detail,
             )
 
-    def _emit(self, event: GameEvent) -> None:
+    def _capture_listener_sources(self, event: GameEvent) -> GameEvent:
         if event.listener_sources is None:
             listener_sources: list[tuple[int, str, int, int]] = []
             for owner, player in enumerate(self.players):
@@ -18412,6 +11847,30 @@ class GameEngine:
                 event,
                 listener_sources=tuple(listener_sources),
             )
+        return event
+
+    def _announce_follower_play(self, event: GameEvent, unit: Unit) -> GameEvent | None:
+        """Announce play now. A hand choice precedes matching-cost countdown draws."""
+        if not any(op.target is TargetKind.OWN_HAND for op in self._fanfare_operations(unit)):
+            self._emit(event)
+            return None
+        event = self._capture_listener_sources(event)
+        sources = event.listener_sources or ()
+        delayed = tuple(
+            source for source in sources
+            if source[1] == ListenerZone.BOARD.value and any(
+                condition.type is ConditionType.BOARD_HAS_OTHER_CARD_WITH_EVENT_SOURCE_BASE_COST
+                for listener in self.rulebook.listeners_for(source[3])
+                if listener.event is EventType.CARD_PLAYED
+                for op in listener.operations
+                for condition in op.conditions
+            )
+        )
+        self._emit(replace(event, listener_sources=tuple(s for s in sources if s not in delayed)))
+        return replace(event, listener_sources=delayed) if delayed else None
+
+    def _emit(self, event: GameEvent) -> None:
+        event = self._capture_listener_sources(event)
         if event.emblem_sources is None:
             event = replace(
                 event,
@@ -18630,6 +12089,18 @@ class GameEngine:
         source_origin: CardOrigin | None = None,
         fused_material_ids: tuple[int, ...] = (),
     ) -> HandCard:
+        if isinstance(definition, DeckCard) and definition.returned_hand is not None:
+            hand_card = replace(
+                definition.returned_hand,
+                entity_id=self.state.allocate_entity_id(),
+                origin=origin,
+                source_origin=source_origin,
+                cost_modifiers=definition.restored_modifiers("cost_modifiers"),
+                stat_modifiers=definition.restored_modifiers("stat_modifiers"),
+            )
+            player.hand.append(hand_card)
+            player.hand_entity_ids.append(hand_card.entity_id)
+            return hand_card
         inherited_cost_modifiers: list[CostModifier] = []
         inherited_stat_modifiers: list[StatModifier] = []
         if isinstance(definition, DeckCard):
@@ -18749,7 +12220,11 @@ class GameEngine:
                     entity.expire_attack_capacity(dur_str, player_index)
                     entity.expire_attack_restrictions(dur_str, player_index)
                     entity.expire_targeting_restrictions(dur_str, player_index)
-            for hand_card in self._hand_cards(owner_index):
+            returned = (
+                entry.returned_hand for entry in player.deck
+                if isinstance(entry, DeckCard) and entry.returned_hand is not None
+            )
+            for hand_card in (*self._hand_cards(owner_index), *returned):
                 for dur_str in expire_durations:
                     hand_card.expire_cost_modifiers(dur_str, player_index)
                     hand_card.expire_stat_modifiers(dur_str, player_index)

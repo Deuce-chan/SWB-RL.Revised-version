@@ -174,7 +174,7 @@ class RealTokenProducerCompletionTests(unittest.TestCase):
         oni_engine.apply(PlayCard(0, oni_engine.players[0].hand.index(oni_spell)))
         oni = next(unit for unit in oni_engine.players[0].board if unit.definition.card_id == 90031140)
         self.assertTrue(oni.has_keyword("突进"))
-        tracked = _put_hand(oni_engine, _card(61, card_type="法术", attack=None, life=None))
+        tracked = _put_hand(oni_engine, self.repository.get(10232310))
         oni.health = 0
         oni_engine._stabilize()
         self.assertEqual(tracked.spellboost_count, 1)

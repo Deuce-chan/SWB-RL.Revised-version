@@ -521,13 +521,13 @@ class RealBasicSpellBehaviorTests(unittest.TestCase):
     def test_10832310_heals_and_explicitly_spellboosts_the_whole_hand(self):
         engine = self.fresh_engine()
         engine.players[0].health = 17
-        _insert_hand_card(engine, _card(1101, cost=4))
+        tracked = _insert_hand_card(engine, _spell(10232310, cost=4))
+        unrelated = _insert_hand_card(engine, _card(1101, cost=4))
         _play(engine, 10832310, cost=2)
 
         self.assertEqual(engine.players[0].health, 19)
-        self.assertTrue(
-            all(card.spellboost_count == 2 for card in engine.players[0].hand)
-        )
+        self.assertEqual(tracked.spellboost_count, 2)
+        self.assertEqual(unrelated.spellboost_count, 0)
 
     def test_10842310_random_follower_damage_is_seeded(self):
         outcomes = []

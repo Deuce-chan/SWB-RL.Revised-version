@@ -209,7 +209,11 @@ class RealListenerSpellboostFollowupTests(unittest.TestCase):
         self.assertEqual(target.spellboost_count, 2)
         # Playing the spell performs the normal global Spellboost after its
         # text resolves; only the selected eligible card receives the extra one.
-        self.assertEqual(ineligible.spellboost_count, 1)
+        self.assertEqual(ineligible.spellboost_count, 0)
+        self.assertFalse(any(
+            event.type is EventType.SPELLBOOSTED and event.source_id == ineligible.entity_id
+            for event in engine.event_history
+        ))
         self.assertEqual(len(engine.players[0].deck), deck_before - 1)
         target_events = [
             event

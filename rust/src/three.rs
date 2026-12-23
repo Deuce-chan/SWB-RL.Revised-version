@@ -92,6 +92,10 @@ pub fn public_events(events: &[Value], opponent: i64) -> Vec<Fact> {
             {
                 ("known", id, 1)
             }
+            "graveyard_card_returned" if m["to_zone"] == "hand" => ("card_returned_to_hand", id, 1),
+            "card_returned_to_deck" | "card_banished" if m["from_zone"] == "hand" => {
+                ("hidden_exit", None, 1)
+            }
             "card_returned_to_hand"
             | "follower_evolved"
             | "follower_destroyed"
@@ -325,6 +329,28 @@ pub fn predict(input: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn revealed_returns_and_unidentified_exits() {
+        let events = [
+            json!({"type":"card_added_to_hand","player_index":1,"metadata":{"card_id":BULLET,"token":true,"revealed":false}}),
+            json!({"type":"card_added_to_hand","player_index":1,"metadata":{"card_id":42,"revealed":true}}),
+            json!({"type":"graveyard_card_returned","player_index":1,"metadata":{"card_id":42,"to_zone":"hand"}}),
+            json!({"type":"card_banished","player_index":1,"metadata":{"card_id":55,"from_zone":"board"}}),
+            json!({"type":"card_returned_to_deck","player_index":1,"metadata":{"card_id":99,"from_zone":"hand"}}),
+        ];
+        let facts = public_events(&events, 1);
+        assert_eq!(
+            facts,
+            vec![
+                ("known".into(), Some(42), 1),
+                ("card_returned_to_hand".into(), Some(42), 1),
+                ("hidden_exit".into(), None, 1)
+            ]
+        );
+        let mut memory = Memory::new(3);
+        memory.update(facts, 3);
+        assert_eq!(memory.known, Counts::from([(42, 1)]));
+    }
     #[test]
     fn hidden_variants() {
         let view = |secret: i64| {

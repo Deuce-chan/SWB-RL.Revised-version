@@ -323,6 +323,22 @@ class ListenerContextLeaderRuntimeNineteenthBehaviorTests(unittest.TestCase):
         self.assertTrue(enhanced_zooey.has_keyword("疾驰"))
         self.assertTrue(enhanced_zooey.can_attack)
 
+    def test_imari_fanfare_finishes_before_world_of_games_last_words(self):
+        engine = self.fresh(seed=388)
+        world = _play(engine, self.repository, 10503210)
+        world.countdown = 1
+        _put_unit(engine, 1, _card(990130, cost=2))
+        discarded = _put_hand(engine, _card(990131))
+        engine.players[0].deck = [_card(990132), self.repository.get(10031310), _card(990133)]
+        _play(engine, self.repository, 10574120)
+        self.assertEqual(world.countdown, 1)
+        self.assertEqual([c.entity_id for c in engine.players[0].hand], [discarded.entity_id])
+        option, = engine.state.pending_choice.options
+        engine.apply(Choose(0, option.option_id))
+        self.assertNotIn(world, engine.players[0].board)
+        self.assertEqual(engine.players[0].hand[0].card_id, 10031310)
+        self.assertCountEqual([c.card_id for c in engine.players[0].hand], [10031310, 990132, 990133])
+
     def test_world_of_games_uses_frozen_base_cost_and_respects_hand_capacity(self):
         engine = self.fresh(seed=17)
         world = _play(engine, self.repository, 10503210)

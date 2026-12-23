@@ -416,7 +416,7 @@ class RealEvolutionBehaviorTests(unittest.TestCase):
     def test_penguin_draws_two_then_spellboosts_all_hand_twice(self):
         engine = self.fresh_engine()
         _enable_evolution(engine)
-        tracked = _put_in_hand(engine, _spell(7500))
+        tracked = _put_in_hand(engine, self.repository.get(10232310))
         deck_before = len(engine.players[0].deck)
         source = self.play_real(engine, 10131140)
         self.assertEqual(deck_before - len(engine.players[0].deck), 2)
@@ -424,7 +424,7 @@ class RealEvolutionBehaviorTests(unittest.TestCase):
 
         engine.apply(Evolve(0, source.entity_id))
         self.assertEqual(tracked.spellboost_count, 2)
-        self.assertTrue(all(card.spellboost_count == 2 for card in engine.players[0].hand))
+        self.assertTrue(all(card.spellboost_count == 0 for card in engine.players[0].hand if card is not tracked))
 
     def test_jeru_super_evolve_grants_storm_only_to_other_and_matches_rl_mask(self):
         env = ShadowverseEnv(

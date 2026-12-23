@@ -11,7 +11,6 @@ import sys
 import time
 
 import v1_env
-from batch_check import run
 
 
 def trace(folder, workers):
@@ -37,13 +36,17 @@ def trace(folder, workers):
 
 
 def bench(folder, timings):
-    v1_env.BIN = folder/"v1_batch.exe"
+    checker = Path("rust/target/native/release/batch_check.exe")
     start = time.perf_counter()
     tactical = subprocess.check_output([folder/"basic_self_play", "--games", "100",
                                         "--tactics", "--mulligan-policy", "curve"])
     seconds = time.perf_counter()-start
+    result = json.loads(subprocess.check_output([
+        checker, "--worker", folder/"v1_batch.exe", "--games", "256",
+        "--workers", "4", "--rounds", "2"], timeout=180))
+    timings.append(result["seconds"])
     return {"tactics":json.loads(tactical), "tactics_s":seconds,
-            "batch":run(256, 4, 2, timings).hex()}
+            "batch":result["sha256"]}
 
 
 def gpu_frames(before, after):
@@ -235,6 +238,9 @@ if __name__ == "__main__":
     else:
         baseline = None
         times = [[],[]]
+        subprocess.run(["cargo", "build", "--locked", "--release", "--manifest-path",
+                        "rust/Cargo.toml", "--target-dir", "rust/target/native",
+                        "--bin", "batch_check"], check=True)
         batches = [[],[]]
         for r in range(6):
             for i in ([0,1] if r%2==0 else [1,0]):

@@ -13,6 +13,19 @@ if TYPE_CHECKING:
     from swb.engine.abilities import AbilityKeyword
 
 
+# The imported ability index includes keywords mentioned in other effects.
+# Exclude references from both views of the printed card. Effects can still
+# grant the keyword to an entity later in the match.
+_REFERENCED_KEYWORDS = {
+    10131310: "魔力增幅",  # Selects a spellboost recipient
+    10931120: "魔力增幅",  # Grants boosts to other cards
+    10434110: "屏障",    # Granted to a different follower
+    10474110: "疾驰",    # Checks the attacker
+    10954110: "谢幕曲",  # Belongs to the crest
+    10851110: "守护",    # Ignores Ward
+}
+
+
 @dataclass(frozen=True)
 class CardDefinition:
     card_id: int
@@ -104,6 +117,10 @@ class CardRepository:
 
         abilities = row[15].split(chr(30)) if row[15] else []
 
+        reference = _REFERENCED_KEYWORDS.get(row[0])
+        keywords = frozenset(json.loads(row[9])).difference((reference,))
+        if reference == "魔力增幅":
+            keywords = keywords.difference(("魔力增幅时",))
         return CardDefinition(
             card_id=row[0],
             card_set_id=row[1],
@@ -114,12 +131,12 @@ class CardRepository:
             card_type=row[6],
             attack=row[7],
             life=row[8],
-            keywords=frozenset(json.loads(row[9])),
+            keywords=keywords,
             support_level=row[10],
             is_collectible=bool(row[11]),
             fanfare_effects=fanfare_effects if fanfare_supported else (),
             ability_keywords=frozenset(
-                AbilityKeyword(ability) for ability in abilities
+                AbilityKeyword(ability) for ability in abilities if ability != reference
             ),
             tribe_id=row[13],
             tribe_name=row[14],
@@ -144,7 +161,10 @@ class CardRepository:
         query += " ORDER BY ca.card_id"
         with closing(sqlite3.connect(self.database)) as connection:
             ids = [row[0] for row in connection.execute(query, (keyword,))]
-        return [self.get(card_id) for card_id in ids]
+        return [
+            self.get(card_id) for card_id in ids
+            if _REFERENCED_KEYWORDS.get(card_id) != keyword
+        ]
 
     def card_ids(self) -> tuple[int, ...]:
         """Return every database card ID in deterministic order."""

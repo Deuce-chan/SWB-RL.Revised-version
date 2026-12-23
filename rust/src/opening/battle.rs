@@ -1,5 +1,6 @@
 //! Rules for the basic training pool. Full-information traces are for tests only.
 mod effects;
+mod identity;
 mod listeners;
 mod slots;
 use crate::rulebook::board_trigger::Event;
@@ -8,6 +9,14 @@ pub mod rl;
 use super::*;
 use crate::Card;
 use serde::Deserialize;
+
+/// Opening choices. A specified starting seat avoids consuming a random draw.
+#[derive(Clone, Copy, Debug)]
+pub struct OpeningOptions {
+    pub mulligan: bool,
+    pub first: Option<usize>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 enum GrantedWord {
     PuppetDamage,
@@ -87,6 +96,9 @@ pub struct Battle<'a> {
     played_costs: [u8; 2],
     played: [usize; 2],
     deck_changes: [Vec<(i64, i64)>; 2],
+    // Old hand entities aligned with deck positions. Never expose deck order to a policy.
+    #[serde(skip)]
+    returned: [Vec<Option<u64>>; 2],
     fallen_shikigami: [(i64, i64); 2],
     leader_vulnerability: [i64; 2],
     leader_protected: [bool; 2],
@@ -129,6 +141,7 @@ pub enum Action {
     EndTurn,
     UseExtraPp,
     Choose(u8),
+    GravePage(bool),
     BeginFusion(u64),
     PlayCard(usize),
     PlayMode(usize),
@@ -183,6 +196,67 @@ impl<'a> Battle<'a> {
             std::collections::BTreeMap<i64, crate::rulebook::compiler::Program>,
         >,
     ) -> Result<Self, String> {
+        Self::with_seat(
+            repo,
+            seed,
+            classes,
+            decks,
+            OpeningOptions {
+                mulligan,
+                first: None,
+            },
+            rules,
+            programs,
+        )
+    }
+    /// Select an explicit starting seat without consuming the random seat draw.
+    pub fn with_first(
+        repo: &'a Repository,
+        seed: u64,
+        classes: [i64; 2],
+        decks: [Vec<i64>; 2],
+        mulligan: bool,
+        rules: &crate::rulebook::RuleBook,
+        first: usize,
+    ) -> Result<Self, String> {
+        if first > 1 {
+            return Err("invalid seat".into());
+        }
+        Self::with_seat(
+            repo,
+            seed,
+            classes,
+            decks,
+            OpeningOptions {
+                mulligan,
+                first: Some(first),
+            },
+            rules,
+            std::sync::Arc::new(rules.compile(repo)),
+        )
+    }
+    /// Private parity channel only. Never add this to policy inputs.
+    pub fn audit_rng_index(&self) -> usize { self.state.rng.audit_index() }
+    pub fn audit_v41(&self) -> Value {
+        Value::Array((0..2).map(|i| {
+            let p = &self.state.players[i];
+            json!([p.health, p.mana, p.max_mana, p.evolution_points, p.super_evolution_points,
+                p.hand, self.boards[i].iter().map(|u|
+                (u.card_id, u.entity_id, u.attack, u.health)).collect::<Vec<_>>()])
+        }).collect())
+    }
+    pub fn with_seat(
+        repo: &'a Repository,
+        seed: u64,
+        classes: [i64; 2],
+        decks: [Vec<i64>; 2],
+        options: OpeningOptions,
+        rules: &crate::rulebook::RuleBook,
+        programs: std::sync::Arc<
+            std::collections::BTreeMap<i64, crate::rulebook::compiler::Program>,
+        >,
+    ) -> Result<Self, String> {
+        let OpeningOptions { first, mulligan } = options;
         for id in decks.iter().flatten() {
             if !programs.contains_key(id) {
                 return Err(format!("Unsupported rule dependencies for card {id}"));
@@ -202,7 +276,7 @@ impl<'a> Battle<'a> {
                 })
                 .collect()
         });
-        let mut state = Opening::new(repo, seed, classes, decks, None, mulligan)?;
+        let mut state = Opening::new(repo, seed, classes, decks, first, mulligan)?;
         state.next_entity_id += offset;
         for player in &mut state.players {
             for (_, entity) in &mut player.hand {
@@ -248,6 +322,7 @@ impl<'a> Battle<'a> {
             played_costs: [0; 2],
             played: [0; 2],
             deck_changes: Default::default(),
+            returned: Default::default(),
             fallen_shikigami: [(0, 0); 2],
             leader_vulnerability: [0; 2],
             leader_protected: [false; 2],
@@ -313,6 +388,12 @@ impl<'a> Battle<'a> {
             return;
         }
         if self.state.phase == Phase::AwaitingChoice {
+            if let Some(page)=self.queue.grave_page {
+                if page>0 {emit(Action::GravePage(false));}
+                if (page+1)*16<self.queue.options.len(){emit(Action::GravePage(true));}
+                (0..self.queue.options.len().saturating_sub(page*16).min(16) as u8).map(Action::Choose).for_each(emit);
+                return;
+            }
             (0..self.queue.options.len() as u8)
                 .map(Action::Choose)
                 .for_each(emit);
@@ -426,6 +507,11 @@ impl<'a> Battle<'a> {
                 self.state.phase = Phase::AwaitingChoice;
                 return Ok(());
             }
+            Action::GravePage(next)=>{
+                let page=self.queue.grave_page.as_mut().ok_or("no graveyard choice")?;
+                if next {*page+=1;}else{*page-=1;}
+                return Ok(());
+            }
             Action::Choose(k) if self.fusion_target.is_some() => {
                 let entity = self.fusion_target.unwrap();
                 let remaining = self.queue.required - self.queue.selected.len();
@@ -502,6 +588,19 @@ impl<'a> Battle<'a> {
             }
             Action::Choose(mask) => {
                 self.state.apply(i, Command::Mulligan(mask))?;
+                #[cfg(feature="four-l")]
+                if self.state.phase!=Phase::Mulligan {
+                    let k=self.active();
+                    for owner in 0..2{
+                        for (name,&(e,_,_)) in &self.faiths[owner]{
+                            if let Some(&id)=definitions_l().faiths.get(name){
+                                self.queue.log_l(65,owner,id,e,0,self.state.turn);
+                            }
+                        }
+                    }
+                    self.queue.log_l(1,k,0,0,0,self.state.turn);
+                    if let Some(&(card,e))=self.state.players[k].hand.last(){self.queue.log_l(3,k,card,e,1,self.state.turn);}
+                }
                 if self.state.phase != Phase::Mulligan
                     && let Some(&(card, entity)) = self.state.players[self.active()].hand.last()
                     && self.programs[&card].draw_three
@@ -512,6 +611,8 @@ impl<'a> Battle<'a> {
             }
             Action::UseExtraPp => {
                 self.state.apply(i, Command::UseExtraPP)?;
+                #[cfg(feature="four-l")]
+                self.queue.log_l(74,i,0,0,1,self.state.turn);
                 self.extra_turn = Some((i, self.state.turn));
             }
             Action::EndTurn => {
@@ -570,12 +671,14 @@ impl<'a> Battle<'a> {
                                 .is_some_and(|threshold| self.state.players[i].health <= threshold)
                         {
                             *self.discounts.entry(entity).or_default() += 1;
+#[cfg(feature="four-l")] {self.queue.hand_l(i,card,entity,"turn_ended",self.state.turn);}
                         }
                     }
                     if self.played[i] >= 3 {
                         for &(card, entity) in &self.state.players[i].hand {
                             if self.programs[&card].combo_discount {
                                 *self.discounts.entry(entity).or_default() += 1;
+#[cfg(feature="four-l")] {self.queue.hand_l(i,card,entity,"turn_ended",self.state.turn);}
                             }
                         }
                     }
@@ -601,20 +704,24 @@ impl<'a> Battle<'a> {
                         }
                     }
                 }
-                self.check_lethal(i);
+                self.check_lethal();
                 if self.winner().is_some() {
                     return Ok(());
                 }
                 self.board_event(1 - i, Event::OpponentEnd);
                 self.resolve(None)?;
-                self.check_lethal(i);
+                self.check_lethal();
                 if self.winner().is_some() {
                     return Ok(());
                 }
                 self.state.advance_turn(i);
+                #[cfg(feature="four-l")]
+                self.queue.log_l(1,1-i,0,0,0,self.state.turn);
                 self.evolved[1 - i] = false;
                 self.sup[1 - i] = false;
                 self.leader_protected[1 - i] = false;
+                #[cfg(feature="four-l")]
+                self.queue.grants_l[1-i].retain(|grant|!grant.3);
                 self.opponent_surcharges[i].clear();
                 self.turn_discounts.clear();
                 self.played = [0; 2];
@@ -646,6 +753,8 @@ impl<'a> Battle<'a> {
                     );
                 }
                 self.temporary_attack.clear();
+#[cfg(feature="four-l")]
+self.queue.expire_l(i);
                 for u in &mut self.boards[1 - i] {
                     if let Some(timer) = &mut u.countdown {
                         *timer = timer.saturating_sub(1);
@@ -689,6 +798,8 @@ impl<'a> Battle<'a> {
             Action::PlayCard(index) | Action::PlayMode(index) => {
                 let (id, entity) = self.state.players[i].hand.remove(index);
                 self.played[i] += 1;
+                #[cfg(feature="four-l")]
+                {self.queue.log_l(45,i,id,entity,1,self.state.turn);self.queue.tag_l("cause","play");}
                 let base = self.repo.get(id).unwrap().cost;
                 if (1..=8).contains(&base) {
                     self.played_costs[i] |= 1 << (base - 1);
@@ -735,22 +846,20 @@ impl<'a> Battle<'a> {
                 self.emblem_event(i, card, id, "attack_declared_once");
                 if super_attack {
                     for item in self.emblems[i].clone() {
-                        self.queue(
+                        self.queue_bound(
                             i,
                             item.source,
                             id,
-                            &format!("emblem:{}:super_attack_unit", item.emblem_id),
-                        );
+                            &format!("emblem:{}:super_attack_unit", item.emblem_id),id,item.entity_id);
                     }
                 }
                 if storm_face {
                     for item in self.emblems[1 - i].clone() {
-                        self.queue(
+                        self.queue_bound(
                             i,
                             item.source,
                             id,
-                            &format!("emblem:{}:storm_face", item.emblem_id),
-                        );
+                            &format!("emblem:{}:storm_face", item.emblem_id),id,item.entity_id);
                     }
                 }
                 self.resolve(None)?;
@@ -774,11 +883,13 @@ impl<'a> Battle<'a> {
             }
         }
         self.resolve(choice)?;
-        self.check_lethal(i);
+        self.check_lethal();
         Ok(())
     }
-    fn check_lethal(&mut self, i: usize) {
-        for j in [i, 1 - i] {
+    fn check_lethal(&mut self) {
+        // The active player loses simultaneous lethal, regardless of the effect's owner.
+        let active = self.active();
+        for j in [active, 1 - active] {
             if self.state.players[j].health <= 0 {
                 self.state.players[j].health = 0;
                 self.state.finish(1 - j);
@@ -835,7 +946,9 @@ impl<'a> Battle<'a> {
                 && !u.cannot_attack.contains(&true);
             u.ready = true;
         }
-        u.card_id
+        let card = u.card_id;
+        self.stats_increased(i, card, id);
+        card
     }
     fn attack(&mut self, i: usize, id: u64, target: Option<u64>) {
         let mut healed = false;
@@ -862,6 +975,8 @@ impl<'a> Battle<'a> {
                 self.leader_vulnerability[1 - i],
                 u.attack,
             );
+            #[cfg(feature = "four-l")]
+            { self.queue.log_l(14,1-i,0,0,actual as i64,self.state.turn); }
             if u.drain {
                 let old = self.state.players[i].health;
                 self.state.players[i].health =
@@ -899,6 +1014,8 @@ impl<'a> Battle<'a> {
                 && !self.granted_immunity.contains(&t.entity_id),
             false,
         );
+        #[cfg(feature = "four-l")]
+        { self.queue.log_l(14,1-i,t.card_id,t.entity_id,hit,self.state.turn);self.queue.log_l(14,i,u.card_id,u.entity_id,cnt,self.state.turn); }
         if u.drain {
             let old = self.state.players[i].health;
             self.state.players[i].health =
@@ -992,6 +1109,24 @@ pub fn replay(repo: &Repository, req: Request) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn explicit_seat_keeps_seeded_hands_and_validates_input() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let ids = repo.training_pool(Some(2), None).iter().cycle().take(40)
+            .map(|c| c.card_id).collect::<Vec<_>>();
+        let rules = crate::rulebook::RuleBook::default();
+        let create = |seat| Battle::with_first(&repo, 17, [2, 2],
+            [ids.clone(), ids.clone()], true, &rules, seat);
+        let a = create(0).unwrap();
+        let b = create(1).unwrap();
+        assert_eq!(a.state.first_player, 0);
+        assert_eq!(b.state.first_player, 1);
+        for i in 0..2 {
+            assert_eq!(a.state.players[i].hand, b.state.players[i].hand);
+            assert_eq!(a.state.players[i].deck, b.state.players[i].deck);
+        }
+        assert!(create(2).is_err());
+    }
     fn fixture(r: &Repository) -> Battle<'_> {
         let pool = r.training_pool(Some(2), None);
         let ids = pool
@@ -1210,3 +1345,11 @@ mod snapshots {
         assert_eq!(expected, json!(env.game()));
     }
 }
+
+#[cfg(feature="four-l")]
+include!("../../four_l/solo_features.rs");
+#[cfg(feature="four-l")]
+include!("../../four_l/extended.rs");
+
+#[cfg(feature = "four-l")]
+mod local_table;

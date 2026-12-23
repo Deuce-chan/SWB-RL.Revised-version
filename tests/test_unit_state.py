@@ -1305,7 +1305,7 @@ class SpellboostTests(unittest.TestCase):
             CardRule(card_id=1, trigger=Trigger.PLAY, operations=(
                 EffectOperation(kind=EffectKind.DRAW, target=TargetKind.OWN_LEADER, amount=1),
             ),),
-        ))
+        ), passives=(CardPassive(2, "spellboost_cost_reduction", 1),))
         eng = mkengine(rulebook=rulebook)
         eng.players[0].hand[0] = card(1, card_type="法术", attack=None, life=None)
         eng.players[0].hand[1] = card(2, card_type="法术", attack=None, life=None)
@@ -1319,7 +1319,7 @@ class SpellboostTests(unittest.TestCase):
     def test_spell_does_not_boost_self(self):
         rulebook = RuleBook((CardRule(card_id=1, trigger=Trigger.PLAY, operations=(
             EffectOperation(kind=EffectKind.DRAW, target=TargetKind.OWN_LEADER, amount=1),
-        ),),))
+        ),),), passives=(CardPassive(2, "spellboost_cost_reduction", 1),))
         eng = mkengine(rulebook=rulebook)
         eng.players[0].hand[0] = card(1, card_type="法术", attack=None, life=None)
         eng.players[0].hand[1] = card(2, card_type="法术", attack=None, life=None)
@@ -1335,7 +1335,7 @@ class SpellboostTests(unittest.TestCase):
             CardRule(card_id=1, trigger=Trigger.PLAY, operations=(
                 EffectOperation(kind=EffectKind.SPELLBOOST_HAND, target=TargetKind.ALL_OWN_HAND, amount=2),
             ),),
-        ))
+        ), passives=(CardPassive(2, "spellboost_cost_reduction", 1),))
         eng = mkengine(rulebook=rulebook)
         eng.players[0].hand[0] = card(1, card_type="法术", attack=None, life=None)
         eng.players[0].hand[1] = card(2, card_type="法术", attack=None, life=None)
@@ -1402,7 +1402,7 @@ class SpellboostTests(unittest.TestCase):
             CardRule(card_id=1, trigger=Trigger.PLAY, operations=(
                 EffectOperation(kind=EffectKind.DAMAGE_UNIT, target=TargetKind.ENEMY_UNIT, amount=1),
             ),),
-        ))
+        ), passives=(CardPassive(2, "spellboost_cost_reduction", 1),))
         eng = mkengine(rulebook=rulebook)
         d = mkunit(eng, 99, attack=1, life=3)
         eng.players[1].board = [d]
@@ -1439,7 +1439,7 @@ class SpellboostAllCardsTests(unittest.TestCase):
     def test_auto_boost_boosts_followers_too(self):
         rulebook = RuleBook((CardRule(card_id=1, trigger=Trigger.PLAY, operations=(
             EffectOperation(kind=EffectKind.DRAW, target=TargetKind.OWN_LEADER, amount=1),
-        ),),))
+        ),),), passives=(CardPassive(2, "spellboost_cost_reduction", 1),))
         eng = mkengine(rulebook=rulebook)
         eng.players[0].hand[0] = card(1, card_type="法术", attack=None, life=None)
         eng.players[0].hand[1] = card(2, card_type="随从", attack=1, life=1)
@@ -1452,7 +1452,7 @@ class SpellboostAllCardsTests(unittest.TestCase):
     def test_spellboost_hand_boosts_followers(self):
         rulebook = RuleBook((CardRule(card_id=1, trigger=Trigger.PLAY, operations=(
             EffectOperation(kind=EffectKind.SPELLBOOST_HAND, target=TargetKind.ALL_OWN_HAND, amount=2),
-        ),),))
+        ),),), passives=(CardPassive(2, "spellboost_cost_reduction", 1),))
         eng = mkengine(rulebook=rulebook)
         eng.players[0].hand[0] = card(1, card_type="法术", attack=None, life=None)
         eng.players[0].hand[1] = card(2, card_type="随从", attack=1, life=1)
@@ -1470,7 +1470,7 @@ class SpellboostAllCardsTests(unittest.TestCase):
                     amount=2,
                 ),
             ),),
-        ))
+        ), passives=(CardPassive(2, "spellboost_cost_reduction", 1), CardPassive(3, "spellboost_cost_reduction", 1),))
         eng = mkengine(rulebook=rulebook)
         eng.players[0].hand = [
             card(1, card_type="法术", attack=None, life=None),
@@ -1499,7 +1499,7 @@ class SpellboostAllCardsTests(unittest.TestCase):
                     amount=2,
                 ),
             ),),
-        ))
+        ), passives=(CardPassive(2, "spellboost_cost_reduction", 1), CardPassive(3, "spellboost_cost_reduction", 1),))
         eng = mkengine(rulebook=rulebook)
         eng.players[0].hand = [
             card(1, card_type="法术", attack=None, life=None),
@@ -1528,7 +1528,7 @@ class SpellboostAllCardsTests(unittest.TestCase):
     def test_spellboost_events_include_source_card_id(self):
         rulebook = RuleBook((CardRule(card_id=1, trigger=Trigger.PLAY, operations=(
             EffectOperation(kind=EffectKind.DRAW, target=TargetKind.OWN_LEADER, amount=1),
-        ),),))
+        ),),), passives=(CardPassive(2, "spellboost_cost_reduction", 1),))
         eng = mkengine(rulebook=rulebook)
         eng.players[0].hand[0] = card(1, card_type="法术", attack=None, life=None)
         eng.players[0].hand[1] = card(2, card_type="法术", attack=None, life=None)
@@ -1552,7 +1552,7 @@ class SpellboostAllCardsTests(unittest.TestCase):
                     amount=1,
                 ),
             ),),
-        ))
+        ), passives=(CardPassive(2, "spellboost_cost_reduction", 1),))
         eng = mkengine(rulebook=rulebook)
         eng.players[0].hand[0] = card(1)
         eng.players[0].hand[1] = card(2)

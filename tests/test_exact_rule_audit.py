@@ -82,7 +82,7 @@ class ExactRuleAuditTests(unittest.TestCase):
         game.players[0].board = [source]
         game.players[0].hand = [
             HandCard(
-                definition=card(900 + index),
+                definition=self.repo.get((10232310, 10532120)[index]),
                 entity_id=game.state.allocate_entity_id(),
             )
             for index in range(2)

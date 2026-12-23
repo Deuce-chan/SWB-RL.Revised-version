@@ -32,16 +32,18 @@ DEFAULT_PLAY_MODE_REPORT = Path(
     "data/reports/card_bug_audit/play_mode_boundary_audit.json"
 )
 DEFAULT_BUG_LEDGER = Path("data/reports/card_bug_audit/bug_ledger.json")
+# Preserve Stage 1 files referenced by the historical full-pool gate.
 DEFAULT_OUTPUT = Path(
-    "data/reports/card_bug_audit/rl_interface_privacy_audit.json"
+    "data/reports/card_bug_audit/rl_interface_privacy_audit_rotation.json"
 )
 DEFAULT_MARKDOWN = Path(
-    "data/reports/card_bug_audit/rl_interface_privacy_audit.md"
+    "data/reports/card_bug_audit/rl_interface_privacy_audit_rotation.md"
 )
 
 SOURCE_INPUTS = (
     Path("swb/engine/environment.py"),
     Path("swb/engine/observation_v3.py"),
+    Path("swb/engine/observation_v4.py"),
     Path("swb/engine/observation_v4_1.py"),
     Path("swb/rl/versioning.py"),
     Path("swb/simulator/history.py"),

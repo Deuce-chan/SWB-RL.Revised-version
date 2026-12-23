@@ -7,6 +7,7 @@ pub struct Random {
     index: usize,
 }
 impl Random {
+    pub(crate) fn audit_index(&self) -> usize { self.index }
     pub fn new(seed: u64) -> Self {
         let mut state = [0u32; N];
         state[0] = 19650218;

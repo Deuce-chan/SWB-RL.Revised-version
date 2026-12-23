@@ -214,6 +214,7 @@ pub fn validate_deck(deck: &[&Card], class: i64, player: usize) -> Result<(), St
 pub mod catalog;
 pub mod import;
 pub mod inventory;
+pub mod native_env;
 pub mod opening;
 pub mod pfsp;
 pub mod plans;

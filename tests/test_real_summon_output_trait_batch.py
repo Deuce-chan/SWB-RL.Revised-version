@@ -451,7 +451,7 @@ class RealSummonOutputTraitTests(unittest.TestCase):
 
     def test_ginger_summons_guard_golems_grants_rush_and_spellboosts_per_entry(self):
         engine = self.fresh(seed=37)
-        tracked = _put_hand(engine, _card(130, card_type="法术", attack=None, life=None))
+        tracked = _put_hand(engine, self.repository.get(10232310))
         source = _play_real(engine, self.repository, 10834120)
         golems = [unit for unit in engine.players[0].board if unit.definition.card_id == 90031120]
         self.assertEqual(len(golems), 2)

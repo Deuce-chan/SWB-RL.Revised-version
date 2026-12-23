@@ -110,7 +110,7 @@ class RealGeneratedSpellAndFollowerChainTests(unittest.TestCase):
 
     def test_manaria_pair_summons_spirit_spellboosts_then_evolve_targets(self):
         engine = self.fresh(seed=7)
-        tracked = _put_hand(engine, _card(997001, card_type="法术", attack=None, life=None))
+        tracked = _put_hand(engine, self.repository.get(10232310))
         enemy = _put_unit(engine, 1, _card(997002, life=6))
         source = _play(engine, self.repository, 10134120)
         spirit = next(unit for unit in engine.players[0].board if unit.definition.card_id == 90034130)
@@ -132,7 +132,7 @@ class RealGeneratedSpellAndFollowerChainTests(unittest.TestCase):
         engine = self.fresh(seed=11)
         for index in range(4):
             _put_unit(engine, 0, _card(997010 + index))
-        tracked = _put_hand(engine, _card(997020, card_type="法术", attack=None, life=None))
+        tracked = _put_hand(engine, self.repository.get(10232310))
         _play(engine, self.repository, 10134120)
         self.assertFalse(any(unit.definition.card_id == 90034130 for unit in engine.players[0].board))
         self.assertEqual(tracked.spellboost_count, 3)

@@ -42,6 +42,9 @@ pub struct Op {
     pub banish_costs: Option<Vec<i64>>,
     #[serde(skip)]
     pub modes: Vec<(String, Vec<Op>)>,
+    #[cfg(feature = "four-l")]
+    #[serde(skip)]
+    pub mode_labels: Vec<String>,
     pub kind: String,
     pub target_tribe_id_filter: Option<i64>,
     pub target_tribe_name_filter: Option<String>,
@@ -555,7 +558,7 @@ impl Op {
                 | "own_board"
                 | "enemy_board"
                 | "any_board"
-                | "own_hand"
+                | "own_hand" | "own_graveyard_card"
                 | "own_unit"
                 | "enemy_unit"
                 | "any_unit"
@@ -699,6 +702,8 @@ impl Op {
                     .iter()
                     .map(Self::parse)
                     .collect::<Option<Vec<_>>>()?;
+                #[cfg(feature = "four-l")]
+                op.mode_labels.push(option["label"].as_str().unwrap_or_default().to_owned());
                 op.modes.push((id.into(), ops));
             }
             return Some(op);
@@ -794,6 +799,24 @@ impl Op {
         None
     }
     fn parse_leaf(raw: &Value) -> Option<Self> {
+        if matches!(raw["kind"].as_str(), Some("return_from_graveyard_to_hand" | "banish_from_graveyard" | "summon_from_graveyard")) {
+            if !matches!(raw["target"].as_str(),Some("own_graveyard_card"|"all_own_graveyard_cards"|"random_own_graveyard_card")) {return None;}
+            let mut data=raw.clone();
+            let obj=data.as_object_mut()?;
+            if obj.keys().any(|k|!matches!(k.as_str(),"kind"|"target"|"target_count"|"requires_full_target_count"|"card_id"|"cost_min"|"cost_max"|"card_type_filter"|"follower_only")){return None;}
+            for (key,name) in [("cost_min","target_cost_min"),("cost_max","target_cost_max"),("card_type_filter","target_card_type_filter")]{
+                if let Some(v)=obj.remove(key){obj.insert(name.into(),v);}
+            }
+            let follower=match obj.remove("follower_only"){Some(v)=>v.as_bool()?,None=>false};
+            let mut op:Self=serde_json::from_value(data).ok()?;
+            if op.target_count==Some(0)||op.target_cost_min.unwrap_or(0)<0||op.target_cost_max.unwrap_or(i64::MAX)<op.target_cost_min.unwrap_or(0){return None;}
+            if follower || op.kind=="summon_from_graveyard" {
+                if op.target_card_type_filter.as_deref().is_some_and(|t|t!="随从"){return None;}
+                op.target_card_type_filter=Some("随从".into());
+            }
+            if !matches!(op.target_card_type_filter.as_deref(),None|Some("随从"|"法术"|"护符")){return None;}
+            return Some(op);
+        }
         if *raw
             == json!({"kind":"set_empty_deck_outcome","target":"own_leader","outcome":"victory"})
         {
@@ -1645,6 +1668,7 @@ pub struct Program {
     pub crystal_reduction: bool,
     pub evidence_swap: bool,
     pub boost_buff: bool,
+    pub tracks_spellboost: bool,
     pub boost_transform: Option<(i64, i64)>,
     pub boost_reduction: i64,
     pub triggers: BTreeMap<String, Vec<Op>>,
@@ -2403,19 +2427,23 @@ impl RuleBook {
                 }
                 p.triggers.insert(trigger.into(), ops);
             }
+            // A spellboost provider or selector need not consume boosts itself.
+            fn reads_count(c: &Condition) -> bool {
+                match c {
+                    Condition::SourceSpellboostCountAtLeast { .. } => true,
+                    Condition::Not { conditions } => conditions.iter().any(reads_count),
+                    _ => false,
+                }
+            }
+            p.tracks_spellboost = p.boost_buff
+                || p.boost_transform.is_some()
+                || p.boost_reduction > 0
+                || p.triggers.values().flatten().any(|op| {
+                    op.boost_amount.is_some() || op.conditions.iter().any(reads_count)
+                });
             if abilities.contains("魔力增幅")
-                && !(p
-                    .triggers
-                    .values()
-                    .flatten()
-                    .any(|o| o.boost_amount.is_some())
-                    || p.boost_buff
-                    || p.boost_transform.is_some()
-                    || p.boost_reduction > 0
-                    || matches!(
-                        id,
-                        10833310 | 10834110 | 10131310 | 10931120 | 10132130 | 10232310
-                    ))
+                && !p.tracks_spellboost
+                && !matches!(id, 10131310 | 10931120)
             {
                 continue;
             }

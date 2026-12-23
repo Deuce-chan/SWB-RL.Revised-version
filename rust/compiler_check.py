@@ -1,7 +1,7 @@
 """Check release variants from SWB-RL. Store only fixture inputs and output hashes."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, ExitStack
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -40,7 +40,7 @@ def capture(suite):
                             frames=count, digest=hashlib.sha256(raw).hexdigest()))
 
     battles.record_verified = record
-    sys.argv = ["rust/effect_check.py", *SUITES[suite], "--jp"]
+    sys.argv = ["rust/effect_check.py", *SUITES[suite]]
     runpy.run_path(sys.argv[0], run_name="__main__")
     if suite == "seeds":
         if [r["request"]["seed"] for r in records[76:]] != list(range(392)):
@@ -83,53 +83,26 @@ def profile():
 
 
 def replay(names):
-    fixtures = []
-    for suite in SUITES:
-        rows = json.loads((LAB / f"{suite}.json").read_text(encoding="utf-8"))
-        if suite == "seeds" and [r["request"]["seed"] for r in rows[76:]] != list(range(392)):
-            raise RuntimeError("missing seed")
-        fixtures.extend((suite, i, row) for i, row in enumerate(rows))
-    total = sum(row["frames"] for _, _, row in fixtures)
-    if (len(fixtures), total) != (920, 92836):
-        raise RuntimeError(("incomplete baseline", len(fixtures), total))
-    digest = hashlib.sha256("".join(row["digest"] for _, _, row in fixtures).encode()).hexdigest()
-    print("reference", len(fixtures), total, digest, flush=True)
-    with tempfile.TemporaryDirectory() as folder:
-        historical = Path(folder) / "cards.sqlite3"
-        with closing(sqlite3.connect("file:data/cards.sqlite3?mode=ro", uri=True)) as src:
-            with closing(sqlite3.connect(historical)) as dst:
-                src.backup(dst)
-                dst.execute("UPDATE card_sets SET is_collectible=1 WHERE id BETWEEN 10001 AND 10004")
-                dst.commit()
-
-        def check(item):
-            suite, i, row = item
-            db = historical if row["historical"] else "data/cards.sqlite3"
-            proc = subprocess.run([binary(name)/"swb.exe", db, "battle"], capture_output=True,
-                                  input=json.dumps(row["request"]).encode(), timeout=90)
-            result = hashlib.sha256(proc.stdout).hexdigest()
-            if proc.returncode or result != row["digest"]:
-                return dict(suite=suite, case=i, seed=row["request"]["seed"], status=proc.returncode,
-                            stderr=proc.stderr[:200].decode(errors="replace"), digest=result)
-            return None
-
-        failed = []
-        with ThreadPoolExecutor(max_workers=7) as pool:
-            for name in names:
-                errors = []
-                for n, error in enumerate(pool.map(check, fixtures), 1):
-                    if error:
-                        errors.append(error)
-                    if n % 200 == 0:
-                        print(name, n, "mismatches", len(errors), flush=True)
-                if errors:
-                    failed.append(name)
-                result = dict(name=name, cases=len(fixtures), frames=total, reference=digest, errors=errors,
-                              exe=hashlib.sha256((binary(name)/"swb.exe").read_bytes()).hexdigest())
-                (LAB / f"replay-{name}.json").write_text(json.dumps(result), encoding="utf-8")
-                print(name, len(fixtures), total, len(errors), errors[:1], flush=True)
-        if failed:
-            raise RuntimeError(("replay failure", failed))
+    """Use the same native replay checker as the standalone CPU tests."""
+    subprocess.run(["cargo", "build", "--locked", "--release", "--manifest-path",
+                    "rust/Cargo.toml", "--target-dir", "rust/target/native",
+                    "--bin", "replay_check"], check=True)
+    failed = []
+    for name in names:
+        report_path = LAB / f"replay-{name}.json"
+        proc = subprocess.run(["rust/target/native/release/replay_check.exe",
+                               "--fixtures", LAB, "--name", name,
+                               "--engine", binary(name) / "swb.exe"], capture_output=True)
+        if not proc.stdout:
+            raise RuntimeError(proc.stderr.decode(errors="replace"))
+        report = json.loads(proc.stdout)
+        report_path.write_bytes(proc.stdout)
+        errors = report["errors"]
+        print(name, report["cases"], report["frames"], len(errors), errors[:1], flush=True)
+        if proc.returncode or errors:
+            failed.append(name)
+    if failed:
+        raise RuntimeError(("replay failure", failed))
 
 
 def gpu(names):

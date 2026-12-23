@@ -200,6 +200,10 @@ class ResolutionLoopError(Exception):
 
 @dataclass(kw_only=True)
 class BoardEntity:
+    @property
+    def board_card_type(self) -> str:
+        return "护符" if isinstance(self, Amulet) else self.definition.card_type
+
     definition: CardDefinition
     entity_id: int = 0
     origin: CardOrigin = CardOrigin.DECK
@@ -303,6 +307,38 @@ class DeckCard:
     definition: CardDefinition
     cost_modifiers: list[CostModifier] = field(default_factory=list)
     stat_modifiers: list[StatModifier] = field(default_factory=list)
+
+    # A returned physical copy keeps its own runtime abilities and counters.
+    returned_hand: HandCard | None = None
+
+    @classmethod
+    def from_hand(cls, card: HandCard) -> DeckCard | CardDefinition:
+        if not any((
+            card.cost_modifiers, card.stat_modifiers, card.spellboost_count,
+            card.fused_material_ids, card.fusion_used_turn, card.last_words_removed,
+            card.permanent_keywords, card.temporary_keywords, card.removed_keywords,
+            card.temporary_keyword_removals, card.granted_last_words,
+            card.effect_destroy_immunity, card.union_burst_gauge_bonus,
+            card.evolutions_while_in_hand, card.printed_keyword_overrides,
+        )):
+            return card.definition
+        # Timed modifiers stay with the returned card so they can expire in the deck.
+        return cls(
+            card.definition,
+            [m for m in card.cost_modifiers if m.duration == "permanent"],
+            [m for m in card.stat_modifiers if m.duration == "permanent"],
+            card,
+        )
+
+    def restored_modifiers(self, field_name: str) -> list:
+        modifiers = list(getattr(self, field_name))
+        if self.returned_hand is not None:
+            modifiers.extend(
+                m for m in getattr(self.returned_hand, field_name)
+                if m.duration != "permanent"
+            )
+            modifiers.sort(key=lambda m: m.modifier_id)
+        return modifiers
 
     @property
     def current_cost(self) -> int:
@@ -844,7 +880,11 @@ class Unit(BoardEntity):
                     ),
                 )
             )
+        # Losing Ward, etc. does not remove the attack granted by evolution.
+        preserve_rush = self.evolved and self.can_attack and self.rush_only
         self._synchronize_keyword_state()
+        if preserve_rush and not self.can_attack:
+            self.can_attack = self.rush_only = True
 
     def expire_keywords(self, duration: str, player_index: int) -> None:
         expired = [

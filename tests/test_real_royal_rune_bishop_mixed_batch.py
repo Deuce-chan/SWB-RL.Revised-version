@@ -392,7 +392,7 @@ class RealRoyalRuneBishopMixedBehaviorTests(unittest.TestCase):
         boost = self.fresh(seed=29)
         hand_spell = _put_hand(
             boost,
-            _card(13400, card_type="法术", attack=None, life=None),
+            self.repository.get(10232310),
         )
         source = _play(boost, self.repository, 10031110)
         _choose_mode(boost, "spellboost_twice")

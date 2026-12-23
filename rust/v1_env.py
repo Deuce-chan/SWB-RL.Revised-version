@@ -5,8 +5,9 @@ import sys
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "rust/target/release" / ("v1_batch.exe" if sys.platform == "win32" else "v1_batch")
-OBS, ACTIONS = 304, 112
+BIN = ROOT / "rust/target/native/release" / ("v1_batch.exe" if sys.platform == "win32" else "v1_batch")
+BASE, CARD_SLOTS, OPTION_FEATURES = 304, 35, 64
+OBS, ACTIONS = BASE + CARD_SLOTS + OPTION_FEATURES, 112
 ROW = np.dtype([("seat", "u1"), ("status", "u1"), ("padding", "u2"),
                 ("legal", "u1", ACTIONS), ("obs", "<f4", OBS)])
 
@@ -22,8 +23,8 @@ class Batch:
             cmd.extend(["--decks", str(Path(decks).resolve())])
         self.pipe = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=ROOT)
         try:
-            if self.pipe.stdout.read(4) != b"SWB1":
-                raise RuntimeError("V1 startup failed")
+            if self.pipe.stdout.read(4) != b"SWB2":
+                raise RuntimeError("expected SWB2, rebuild v1_batch in rust/target/native")
             self._read()
         except BaseException:
             self.close()
