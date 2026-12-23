@@ -1,3 +1,17 @@
 # Historical audit reports record exact source bytes. Disable automatic EOL
 # conversion so a clone on Windows, Linux, or macOS reproduces those hashes.
 * -text whitespace=cr-at-eol
+
+# Normalize source only. Keep archived evidence, fixtures and databases byte-exact.
+swb/**/*.py text eol=lf
+scripts/**/*.py text eol=lf
+scripts/**/*.ps1 text eol=lf
+tests/**/*.py text eol=lf
+tests/**/*.rs text eol=lf
+rust/**/*.py text eol=lf
+rust/**/*.rs text eol=lf
+rust/**/*.ps1 text eol=lf
+rust/**/*.cpp text eol=lf
+rust/**/*.inc text eol=lf
+rust/**/*.h text eol=lf
+rust/**/*.hpp text eol=lf
