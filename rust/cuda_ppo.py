@@ -19,7 +19,7 @@ from torch import nn
 from v1_env import Batch, ACTIONS, OBS, BASE, CARD_SLOTS, ROOT
 from native_gae import seat_gae
 
-from v1_snapshot import source_hash, read_checkpoint, write_checkpoint, intermediate
+from v1_snapshot import source_hash, read_checkpoint, write_checkpoint, intermediate, training_contract
 from v1_evaluation import Matchup, Score
 
 
@@ -278,6 +278,8 @@ def main():
     parser.add_argument("--save-every", type=int, default=5, help="checkpoint interval in successful updates")
     parser.add_argument("--no-save", action="store_true", help="explicitly disable automatic snapshots for benchmarks")
     parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--import-legacy", action="store_true",
+                        help="resume a trusted V1 CUDA v2 run with identical source and config")
     parser.add_argument("--save", type=Path, help="new path, never overwrites a checkpoint")
     args = parser.parse_args()
     if min(args.games, args.workers, args.hidden, args.limit, args.epochs, args.updates,
@@ -297,6 +299,9 @@ def main():
         args.save = ROOT / "rust/target/v1_runs" / uuid.uuid4().hex / "final.pt"
     if args.save and (args.eval or args.save.exists() or intermediate(args.save, 1).parent.exists()):
         parser.error("training needs a new output path")
+    if args.import_legacy and (args.eval or not args.checkpoint or not args.save or
+                               args.checkpoint.resolve().parent == args.save.resolve().parent):
+        parser.error("--import-legacy requires training from --checkpoint in a separate output directory")
     if not torch.cuda.is_available():
         parser.error("PyTorch CUDA required")
     torch.use_deterministic_algorithms(True)
@@ -304,6 +309,7 @@ def main():
     torch.set_float32_matmul_precision("highest")
     model = ActorCritic(args.hidden).cuda()
     optimizer = torch.optim.Adam(model.parameters(), lr=3e-4)
+    contract = training_contract()
     config = dict(games=args.games, classes=args.classes, hidden=args.hidden, seed=args.seed,
                   source=source_hash(args.decks), limit=args.limit, epochs=args.epochs, minibatch=args.minibatch)
     if args.groups > 1:
@@ -312,7 +318,7 @@ def main():
         config["inference_lanes"] = args.inference_lanes
     start = updates = 0
     if args.checkpoint:
-        state = read_checkpoint(args.checkpoint, config, evaluation=args.eval)
+        state = read_checkpoint(args.checkpoint, config, evaluation=args.eval, import_legacy=args.import_legacy)
         model.load_state_dict(state["model"])
         if not args.eval:
             optimizer.load_state_dict(state["optimizer"])
@@ -377,7 +383,7 @@ def main():
                     final = i + 1 == start + args.updates
                     if final or (len(completed) and (updates == prior_updates + 1 or updates % args.save_every == 0)):
                         path = args.save if final else intermediate(args.save, i+1)
-                        write_checkpoint(path, model, optimizer, config, i+1, updates)
+                        write_checkpoint(path, model, optimizer, config, i+1, updates, contract=contract)
                         stats["saved"] = str(path)
             print(json.dumps(stats), flush=True)
 

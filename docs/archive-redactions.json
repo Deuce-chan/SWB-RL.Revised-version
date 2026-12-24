@@ -1,0 +1,236 @@
+{
+  "files": {
+    "data/reports/league_training/own_history_100k_same_runtime.json": {
+      "command_count": 2,
+      "bytes": 3472434,
+      "original_sha256": "1ccead578c6504e0db27ac9f4e78c1d699564a9d36344112b3a71a147abc1888",
+      "public_sha256": "41d699d7402bfb390e81506cffba567216b9ff90a8b7c628c3c8b506524c442b",
+      "original_payload_sha256": "71b307c83abb3e287298955cfc268484673ab4e25e0d6215357b6b0ce80f7bb9",
+      "public_payload_sha256": "1027eda82d4dc5ed6fda861fe725bd2200ea546cd1f46c9117d48fcddfdef235"
+    },
+    "data/reports/league_training/uniform_100k_clustered_smoke.json": {
+      "command_count": 2,
+      "bytes": 2696357,
+      "original_sha256": "8842ad17afd96d83d8284320af059ccfaa0ab3ea66abe8e79f584c2e81029ba6",
+      "public_sha256": "256d1dc9250e5eaaeecdff986432bbe5cc89eea901cb193b4c09795123c59d14",
+      "original_payload_sha256": "1a8c632097d9a4a86f7d1904571995b1f04ee7377f82b7183bcbd9ee025308aa",
+      "public_payload_sha256": "a0fcfb6ccc855f751a1aec3fe46f22d613bda024aa38a7f8f8d966ce08738052"
+    },
+    "data/reports/league_training/uniform_100k_no_redundant_sync_smoke.json": {
+      "command_count": 2,
+      "bytes": 3178996,
+      "original_sha256": "f0cc459ef5c3075d2f8e062ec7a2220b40352006f5c3cb6af8a295650c94e87d",
+      "public_sha256": "fe5cef27e973edb6de3e4793144c28e0de8ea6143e72473be7b5e04ce3f3affe",
+      "original_payload_sha256": "28c923f5e88d940b3f45992be3802ee896cf65a64590f6e99a30b0ef48926961",
+      "public_payload_sha256": "4659c5059e18fb32daad0cbbe2924202845459db23252ec8019663b1380584d8"
+    },
+    "data/reports/league_training/uniform_10k_clustered_cache10_smoke.json": {
+      "command_count": 2,
+      "bytes": 720861,
+      "original_sha256": "06f91d45a1148ea699ea9e295173a0df507ce1e82420bfe483ef21e4391806fc",
+      "public_sha256": "0603841712833223babbf48c7a712f5e3190b6f6ecf0c5cbbb64be103e43e157",
+      "original_payload_sha256": "0be0c65493bb9888504e70f983a914a6e8cb674c3949ba6e9f697d7ea86de182",
+      "public_payload_sha256": "61fb4f821344495d959ee2695a5bae182c7194e546cd0da0810b249153bdd57c"
+    },
+    "data/reports/league_training/uniform_10k_clustered_optimized_smoke.json": {
+      "command_count": 2,
+      "bytes": 1032663,
+      "original_sha256": "fd33bf11d5f463c23f5f124b160b597945a11e3e3a644fb532488f015c88e468",
+      "public_sha256": "7a3f692fb90b4b571aff7af8b582876c6f55750238dc72f18c1831fcd06ccaf9",
+      "original_payload_sha256": "20123b479c648a33fda1f518bc8573d5b49428e5d71b4f0091aec78b3b5f13e2",
+      "public_payload_sha256": "e75303885ab5c0112017c9918426565cf67d4218818fd5381c4aacbd5ec84bcc"
+    },
+    "data/reports/league_training/uniform_10k_clustered_smoke.json": {
+      "command_count": 2,
+      "bytes": 603316,
+      "original_sha256": "ce324c2ab2a164bdc1ae8ed4627e2f8523e91988e624ba09f6c1ef87b2580bca",
+      "public_sha256": "34e639496f045a86b7ca2be42742fc14614df68dec6189d0a3276eda8c6893cc",
+      "original_payload_sha256": "e2ef9f215f3058a58ff68e489e088d95deb39c9deb723759b3ec76df36825de4",
+      "public_payload_sha256": "ea40fb6491fec002f2c8ffb11a0a2dd3849c3a8cd13523821ca48cda76469250"
+    },
+    "data/reports/league_training/uniform_10k_clustered_w10_smoke.json": {
+      "command_count": 2,
+      "bytes": 845036,
+      "original_sha256": "0c2f8b8297caf8a5cb6bfe5e7c850044373446669eac03f527ae9cef8297dda1",
+      "public_sha256": "6f34b9ead235bdfd71663cd58935508c523ba2ed5191c05931df5bf88ae444f3",
+      "original_payload_sha256": "79d04565a967a34e6ef9a0526bd700e5aabe6dee78b65241e43229c77f61b58a",
+      "public_payload_sha256": "277f68aed48b748535c6de748eaaa140cd5a1de16397e79df7e3d92a64c8f809"
+    },
+    "data/reports/league_training/uniform_10k_clustered_w14_smoke.json": {
+      "command_count": 2,
+      "bytes": 981725,
+      "original_sha256": "6e3a6485ef37234ee4b87a281b45070a17817ff52722b07f670b77fc48bef23d",
+      "public_sha256": "e9d03a833bd12ff990455e02c62ce4c4a2cc5ce54e288e478b152c340a6efd00",
+      "original_payload_sha256": "a7f1580a4f0aad5fa0812f2a2da0c24a3f4cf63fe08c0576dfdcc7ac782f4771",
+      "public_payload_sha256": "85969ab1ff9294d6cd0d218647dff7430d19d13d9cb31ca38c3e6f4fc05a469f"
+    },
+    "data/reports/league_training/uniform_10k_clustered_wait1_smoke.json": {
+      "command_count": 2,
+      "bytes": 605531,
+      "original_sha256": "f0fd4e34875e70b5fe46a068395aed584c64a031006cc067a565903ca99157cf",
+      "public_sha256": "4453631e33aaa5d73b15596c2d57799cc2bea63a13444b36bc8d311d0d17b02c",
+      "original_payload_sha256": "456f8face41ecd1993a667d50af8268424bec43b2d7ff222b5df598e62306cbc",
+      "public_payload_sha256": "9f2a5f3e42d47c574c4c70fa8a2431748a033567b743a2a76b914d7298b91b59"
+    },
+    "data/reports/league_training/uniform_10k_inference_mode_smoke.json": {
+      "command_count": 2,
+      "bytes": 648375,
+      "original_sha256": "9e08a6e1264b92bc9d57b412c2a1b6591ee8580838bb2315d196b4ec0ccc02ad",
+      "public_sha256": "b8f54e7b1a524d4693f3ba2c97a8a696ad48b81a1cb7f19142a670f690d5e9fd",
+      "original_payload_sha256": "3a3d7c9435a784ba05608b9caab0b45f147e1a9d2a6568b8ecb6579525a0357d",
+      "public_payload_sha256": "c8d373aea26ddb939a231e00dcc473f3c6179d3b3df3adc5202c40c1130573ec"
+    },
+    "data/reports/league_training/uniform_10k_no_redundant_sync_smoke.json": {
+      "command_count": 2,
+      "bytes": 652722,
+      "original_sha256": "6fe16113eeb9b481a6d583b9925abbeec49dcf88cc6e1d726021f73965f334c2",
+      "public_sha256": "90d9bfdc975e33042d476e7431d0266a1f818c4c19dd097ed001280d3c52b520",
+      "original_payload_sha256": "12a37b14563e15a30a156656e7646f800df0881ab1447b32aeac72564f4e33a8",
+      "public_payload_sha256": "fc3fc96c87da243199b2e88a64e90cd34d5fefaedf9ac5aa4402fc665ffdd96f"
+    },
+    "data/reports/league_training/uniform_10k_smoke.json": {
+      "command_count": 2,
+      "bytes": 391240,
+      "original_sha256": "2e619c0dff4702790a3e9220849fcc520e12a65cb4def25159cf970b4d3e94fc",
+      "public_sha256": "97ad8e3f064a2c90964003c7cb548cdc3c82bc269f8b89f0cef1ed5cf429c1d6",
+      "original_payload_sha256": "8e39411252754c9218113ad3093d91e57db98f1baded95855d0b12449cdf8ac1",
+      "public_payload_sha256": "1e309a77d9d97e3f2ba2c3b9a054ec13ee5715b60629ac079f888f0d347a39e5"
+    },
+    "data/reports/league_training/uniform_pool_smoke_10k_clustered_raw.json": {
+      "command_count": 4,
+      "bytes": 743599,
+      "original_sha256": "d7caae3dcb22ddbea08a803cdf68bc2e7782961654fea8701982322be5a1c15b",
+      "public_sha256": "7781482469889975f3957bb0c9640d32280994393caed543a0bf5278df1fbf5f",
+      "original_payload_sha256": "0ad4dff421c7baaabfa5446982f8de952216dc56f627df699052c73105cad822",
+      "public_payload_sha256": "16aaf7cd5f85bce42e7040ec63660aa0609ff39f8cdcacf28138cdb0ee9b2be5"
+    },
+    "data/reports/league_training/uniform_pool_smoke_10k_raw.json": {
+      "command_count": 2,
+      "bytes": 556174,
+      "original_sha256": "b7aa5ebd18704a509baa39f727a72cf4dacea471d453f4fb3758fa2a08d91626",
+      "public_sha256": "67ba8119e2ff17d8e6f4d4a5922c10446b69105fa9b4013b7a103d77df485901",
+      "original_payload_sha256": "d72e65612cb168e649156b35cceb59e7008e639eb5b00a57d71974349d2aad81",
+      "public_payload_sha256": "cb2d29b09c84432dc236a9f37b3487cddbacca5a2fbb4e0aced3886125838c3d"
+    },
+    "data/reports/ppo_7x7_scaling_1m_expansion_20260803/seed_20260903.json": {
+      "command_count": 1,
+      "bytes": 10668470,
+      "original_sha256": "5ae800a36269491a82de8d2cdad7f05809392d3686fbe3e2c2ef51934f518531",
+      "public_sha256": "ded8168a97b4bfe17cfaa24e512dc230c7ba7c43d047fcd481c4a2e662bf8cc2",
+      "original_payload_sha256": "602ae5d0aab9db5fb3afb20d9bdf538fbc73b4b0af5727991a1a8782356d1f7a",
+      "public_payload_sha256": "baaef97312fc848a5a2ccd26ca884ce0b1bbec9e5f2cae65e8fb49d513980979"
+    },
+    "data/reports/training_speed/stage_2_10_stability_100k.json": {
+      "command_count": 2,
+      "bytes": 1991967,
+      "original_sha256": "5b80970ad404998c40ae145f01745b8eb4e792073106f0e60808503108d9ca76",
+      "public_sha256": "99690615458aec316430174d1498f88b84b047160f991094b200e5bbf6b2dba8",
+      "original_payload_sha256": "2638ad5f40f1ddb79865295cd3f6687f16e3411ca355ce14ea8b3817bbbe7343",
+      "public_payload_sha256": "bb4439b4de184362893db0c89f12e560da7c0e88dff9e74c93db8ed4d2e83207"
+    },
+    "data/reports/training_speed_stability/baseline_repeat_1.json": {
+      "command_count": 2,
+      "bytes": 1226623,
+      "original_sha256": "57447705209f8ef8b7cc6ee21b36e9099560721d7bb1bcaec09202ba36544697",
+      "public_sha256": "3b813a738d007f3eddce001e4edd615bf3d98ef4634ff5746125ab5a7869480a",
+      "original_payload_sha256": "8f18739c20c98f04bb6851b143c7eb704a6bac5a463097fc09a1e0a7bd375203",
+      "public_payload_sha256": "149e82a7b3c713999c831378e8e5f2350b3b46d6fa7dc80ae405831e78e60eb6"
+    },
+    "data/reports/training_speed_stability/baseline_repeat_2.json": {
+      "command_count": 2,
+      "bytes": 1148725,
+      "original_sha256": "77126190f4b051f79539654fdd8897a1f06db7840cd169db18938950555c818d",
+      "public_sha256": "1d682ac51586535132302211ff80153ea44d76daf6ceecfd7600fb8d1d47e65f",
+      "original_payload_sha256": "e031e1dda04d763c04c12f6bfc9b6cdebed2b0cc51f90065e4cdbe720181f162",
+      "public_payload_sha256": "36cb5c9f709a7b097a44f6bd70a8e4a81d84c9dac0868d838a3ac60fc590b470"
+    },
+    "data/reports/training_speed_stability/baseline_repeat_3.json": {
+      "command_count": 2,
+      "bytes": 668828,
+      "original_sha256": "431159586a1255852fb7eea969b0f5f57ea7503879f2c8aa00712c6c541006ff",
+      "public_sha256": "8082a23bc20f115be892150b9a7dc566d6123a1fb6cae494f74904dd4a18046e",
+      "original_payload_sha256": "60ffc344c280eb540d0b2148734dc9b1bff9af80b67e315a994eb9f6f3396875",
+      "public_payload_sha256": "e8446a422036ba8c447878531de9936d9482a60e8baef81a46c22f91b1ccd198"
+    },
+    "data/reports/training_speed_stability/baseline_repeat_4_post_candidate.json": {
+      "command_count": 2,
+      "bytes": 718217,
+      "original_sha256": "a13026ef481710cb287625371c3ca45e8b5be473891668e6e8cd114e9d85664d",
+      "public_sha256": "441980a54db40be67530422070b28b49e3e78406d6e1b1b811c934173e3b384c",
+      "original_payload_sha256": "f59d580a9d25dd9999b74cad13d5085e443d95ec3327f7006d10e6f0d131c45c",
+      "public_payload_sha256": "964a6dd177354ae1a931f68b7b876021b33acb62590ab4dd8c760bdb3434fcec"
+    },
+    "data/reports/training_speed_stability/telemetry_smoke_seed_20260902.json": {
+      "command_count": 2,
+      "bytes": 334110,
+      "original_sha256": "16ff94755e3ffba5a0586b6dd136de1531a55e97a0cca4ab00ede481f3bb4cfa",
+      "public_sha256": "5ea0983e6fe628ea438c7e71baf088acba012368a0734f904d9329091112a32f",
+      "original_payload_sha256": "8d31bd8de61ef66d788ab6fb089287646af8eff1fe32c78180bda815ea08f8bf",
+      "public_payload_sha256": "179623bd1c981975775040c001882917d55984f0e95c5eb7ece5b6b68f1d7881"
+    },
+    "data/reports/training_speed_stability/workers_7_repeat_2.json": {
+      "command_count": 2,
+      "bytes": 707535,
+      "original_sha256": "95dbd5160becc09f44e4b4cd3444eb1bc7ded2f889ebee230ec03d0c27d06631",
+      "public_sha256": "a8b015cd8817c03e7d60d170f26396141d8a6eb38575f91936296ae1bc119956",
+      "original_payload_sha256": "dce0ee4b7167b8e4bdbe5490a37ae8354181af7beb47f03dbbdeed746de8cbeb",
+      "public_payload_sha256": "d7767ae825b0f3508fc1b197f4ff776180068d64f02fd0d18cbea7efd3aca55f"
+    },
+    "data/reports/training_speed_stability/workers_7_repeat_3.json": {
+      "command_count": 2,
+      "bytes": 650381,
+      "original_sha256": "e2dd179b788c4820d4d4e5cd4b9c8d0955b74b7841557fd117b01bc7fbbc0ad4",
+      "public_sha256": "fc7d21d0b5209731461ac4fb1a3e0e697f06e6145dd605ec82ff6f9cb47ebdbb",
+      "original_payload_sha256": "9b57881becb0dcd9af6cd10f500ee98bca159f5c73d50d243c657c25022f6b4a",
+      "public_payload_sha256": "5e4369708c13b492f2d7e7920e7bfdd1b0041f734463be72341237053d3ca6cd"
+    },
+    "data/reports/training_speed_stability/workers_7_screen.json": {
+      "command_count": 2,
+      "bytes": 701792,
+      "original_sha256": "0a264ac212933c808b8a42f26420d897cd956962008bf06458e894b71170db4c",
+      "public_sha256": "bcec0b2bf00a1052919edc5f397daa22f832b99f780f9fe553a12e1b4a6d0fac",
+      "original_payload_sha256": "5cd6ad5278334af75a43e0187e9862b815003d58379410f2e8f25b1985596ebe",
+      "public_payload_sha256": "68b91e3f88029e61dbea206013dc57b9a63a4d80e4cf84621219446056e5ac94"
+    },
+    "data/reports/training_speed_stability/workers_7_wait_0_25_screen.json": {
+      "command_count": 2,
+      "bytes": 682539,
+      "original_sha256": "b844051daf5cbf2770f22af1b336bde4804b87cbdd50b9312662ec41c9571446",
+      "public_sha256": "3aaa8336985036bec4a11b55676ca98c73fb125fb33db5b35c7ae7838bb99438",
+      "original_payload_sha256": "418467e2316650fc451d28d615fa845b34ab372a835f758043a52514c1d85be0",
+      "public_payload_sha256": "ee69f7f1226000b6db77b09fe0dee6435e255db4cafce362d249706f4615b379"
+    },
+    "data/reports/training_speed_stability/workers_7_wait_0_5_repeat_2.json": {
+      "command_count": 2,
+      "bytes": 676288,
+      "original_sha256": "22c38d420ace5d1804dafb5d1c8c50d2d42ba9fd32366f1166058262414a27ed",
+      "public_sha256": "20f797f9339dbc2c831b54ec698295ea52bf1a4c7abf54115b665ac82c20255d",
+      "original_payload_sha256": "221bd46eb4e1c5e9daacc2adca878e5b584ae300f5a9ee0dee8d1208804e41be",
+      "public_payload_sha256": "78a14650b380bfa686f8676dcde11c8701a665b5a8b43a178982aadc63328d08"
+    },
+    "data/reports/training_speed_stability/workers_7_wait_0_5_repeat_3.json": {
+      "command_count": 2,
+      "bytes": 631266,
+      "original_sha256": "1e02e596812573ed0f81c8b7ba3b4cb58dd4c7725a8426dc3548d4391b6edfa2",
+      "public_sha256": "3f1834f5f08e256c96f6bbb4ab9af4e44e3631361acc5119d9a65b15d104beef",
+      "original_payload_sha256": "b50d1a0cfa0f173a4ac9371081e2b88ce428a616a2207028a1a8f85e0e58b3c8",
+      "public_payload_sha256": "304a01e1ef3429af0342130cdc07fd78c76d385d7c58fb44a05ede46ef131139"
+    },
+    "data/reports/training_speed_stability/workers_7_wait_0_5_screen.json": {
+      "command_count": 2,
+      "bytes": 674905,
+      "original_sha256": "a8f5cad49bf5f5b69889564810f750db2bc280d8b7ad8d5352ea74650e0e7ac8",
+      "public_sha256": "3cdc437c0a7dce70acdbdf1894570cf07919af72b21114218c8f7f5cacd827d2",
+      "original_payload_sha256": "9a933ad6dbdbccbe21459be5023ff56a629c8089047b2bc99057db866f098ab0",
+      "public_payload_sha256": "d4089dd92a192eff4161758702c75216a33d01cccdd75a648b338d39ee74816b"
+    },
+    "data/reports/training_speed_stability/workers_8_screen.json": {
+      "command_count": 2,
+      "bytes": 649248,
+      "original_sha256": "b94143a564f3f0616f4272a89b4c9852b48ea22971af59bea4de58961af6fe83",
+      "public_sha256": "6be436d428da84506f0d80fb044775df6b1d5597767ddd81974d6209ee6c3585",
+      "original_payload_sha256": "bd85b6f0b29d160cf3df735471a2cdee936ff60667a32fdfb9508cbb287207d2",
+      "public_payload_sha256": "019c7d9aae4e08f795745cc47d7b66a779f40b9f00f17bf20f19067157b145d8"
+    }
+  }
+}

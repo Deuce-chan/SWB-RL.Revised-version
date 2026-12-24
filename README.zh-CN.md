@@ -240,7 +240,7 @@ RL environment 编码 observation / action mask / reward
 JSON 重建时执行：
 
 ```powershell
-python -m scripts.build_database
+cargo run --locked --release --manifest-path rust/Cargo.toml --bin import_cards
 ```
 
 需要从上游 SVA 数据刷新时，请先阅读英文 README 中的刷新说明和审计要求。

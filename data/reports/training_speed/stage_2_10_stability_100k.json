@@ -73,7 +73,7 @@
         {
           "pid": 16176,
           "name": "pwsh.exe",
-          "command": "C:\\Users\\chenglin\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\ngit status --short --branch; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*scripts.profile_ppo_training*' -and $_.Name -eq 'python.exe' } | Select-Object ProcessId,CommandLine; E:\\anaconda\\python.exe -m scripts.profile_ppo_training --checkpoint data/checkpoints/training_speed/frozen_v4_1_seed_20260801_500k.pt --additional-agent-steps 102400 --exclude-warmup-updates 2 --device cuda --rollout-workers 6 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --monitor-system --monitor-interval-seconds 0.5 --output data/reports/training_speed/stage_2_10_stability_100k.json"
+          "command": "C:\\Users\\REDACTED\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\ngit status --short --branch; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*scripts.profile_ppo_training*' -and $_.Name -eq 'python.exe' } | Select-Object ProcessId,CommandLine; E:\\anaconda\\python.exe -m scripts.profile_ppo_training --checkpoint data/checkpoints/training_speed/frozen_v4_1_seed_20260801_500k.pt --additional-agent-steps 102400 --exclude-warmup-updates 2 --device cuda --rollout-workers 6 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --monitor-system --monitor-interval-seconds 0.5 --output data/reports/training_speed/stage_2_10_stability_100k.json"
         },
         {
           "pid": 25752,
@@ -108,7 +108,7 @@
         {
           "pid": 16176,
           "name": "pwsh.exe",
-          "command": "C:\\Users\\chenglin\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\ngit status --short --branch; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*scripts.profile_ppo_training*' -and $_.Name -eq 'python.exe' } | Select-Object ProcessId,CommandLine; E:\\anaconda\\python.exe -m scripts.profile_ppo_training --checkpoint data/checkpoints/training_speed/frozen_v4_1_seed_20260801_500k.pt --additional-agent-steps 102400 --exclude-warmup-updates 2 --device cuda --rollout-workers 6 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --monitor-system --monitor-interval-seconds 0.5 --output data/reports/training_speed/stage_2_10_stability_100k.json"
+          "command": "C:\\Users\\REDACTED\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\ngit status --short --branch; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*scripts.profile_ppo_training*' -and $_.Name -eq 'python.exe' } | Select-Object ProcessId,CommandLine; E:\\anaconda\\python.exe -m scripts.profile_ppo_training --checkpoint data/checkpoints/training_speed/frozen_v4_1_seed_20260801_500k.pt --additional-agent-steps 102400 --exclude-warmup-updates 2 --device cuda --rollout-workers 6 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --monitor-system --monitor-interval-seconds 0.5 --output data/reports/training_speed/stage_2_10_stability_100k.json"
         },
         {
           "pid": 25752,

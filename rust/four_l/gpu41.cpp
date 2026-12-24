@@ -12,6 +12,10 @@
 #include <iostream>
 #include <array>
 #include <ATen/cuda/CUDAGraph.h>
+#ifdef SWB_FUSED_SAMPLE
+#include <c10/cuda/CUDAStream.h>
+extern "C" int swb_sample112(const float*, const float*, const bool*, int64_t*, int, cudaStream_t);
+#endif
 #include <c10/core/Event.h>
 #include <c10/core/StreamGuard.h>
 #include <c10/core/impl/VirtualGuardImpl.h>
@@ -140,17 +144,23 @@ API void drop41(Runner* r){delete r;}
 
 
 
-API void save41(Runner*r,const char* path,int64_t next) try {
+// Separate symbols make stale EXE/DLL combinations fail at load time.
+static T contract_tensor(const uint8_t* bytes) {
+    return torch::from_blob(const_cast<uint8_t*>(bytes), {32}, kUInt8).clone();
+}
+
+API void save_checked41(Runner*r,const char* path,int64_t next,const uint8_t* contract) try {
     torch::cuda::synchronize();
     serialize::OutputArchive out,adam;
     out.write("image",r->gpu_image.cpu(),true);
     out.write("next",torch::tensor({next},kInt64),true);
     out.write("deterministic_version",torch::tensor({int64_t(1)},kInt64),true);
+    out.write("training_contract_v1",contract_tensor(contract),true);
     r->optimizer->save(adam);
     out.write("adam",adam);
     out.save_to(path);
 } GUARD
-API int64_t restore41(Runner*r,const char* path) try {
+API int64_t restore_checked41(Runner*r,const char* path,const uint8_t* contract,int legacy) try {
     NoGradGuard ng;
     serialize::InputArchive in,adam;
     in.load_from(path);
@@ -158,7 +168,18 @@ API int64_t restore41(Runner*r,const char* path) try {
     in.read("image",image,true);
     in.read("next",next,true);
     TORCH_CHECK(image.sizes()==r->gpu_image.sizes() && image.scalar_type()==kUInt8);
+    TORCH_CHECK(next.numel()==1 && next.scalar_type()==kInt64 && next.item<int64_t>() >= 0,
+                "Invalid Four L cursor");
     if(r->train){
+        T actual;
+        if(in.try_read("training_contract_v1",actual,true)) {
+            TORCH_CHECK(!legacy, "Legacy import requires a checkpoint without a training contract");
+            TORCH_CHECK(actual.scalar_type()==kUInt8 && actual.equal(contract_tensor(contract)),
+                        "Incompatible Four L training contract (engine, data, model, action, observation or search)");
+        } else {
+            TORCH_CHECK(legacy, "Missing Four L training contract. Use --import-legacy only for a trusted deterministic v1 run in a new directory.");
+            std::cerr<<"Importing legacy deterministic checkpoint without verified data or engine identity."<<std::endl;
+        }
         T version;
         TORCH_CHECK(in.try_read("deterministic_version",version,true) &&
                     version.numel()==1 && version.item<int64_t>()==1,

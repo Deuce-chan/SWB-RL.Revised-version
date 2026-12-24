@@ -29,7 +29,7 @@ RULES = RuleBook.from_directory("data/rules")
 # Optional recorder for differential compiler tests. Only verified battles reach it.
 record_verified = None
 
-def check(seed, empty=False, structured=False, custom=None, played=None, triggers=None, *, expected_record=None, db="data/cards.sqlite3"):
+def check(seed, empty=False, structured=False, custom=None, played=None, triggers=None, *, swb2_vocab=None, expected_record=None, db="data/cards.sqlite3"):
     repo=CardRepository(db)
     if custom:
         classes, decks = custom
@@ -47,7 +47,13 @@ def check(seed, empty=False, structured=False, custom=None, played=None, trigger
         request["advice"]={"hand":{10954120:0.45}}
     if expected_record is not None:
         assert request == expected_record["request"], (seed, "fixture request mismatch")
-    raw = subprocess.check_output([BIN/"swb", db, "battle"],input=json.dumps(request).encode())
+    command = "battle-swb2" if swb2_vocab is not None else "battle"
+    raw = subprocess.check_output([BIN/"swb", db, command],input=json.dumps(request).encode())
+    if swb2_vocab is not None:
+        from swb2_oracle import ROW, check_row
+        line, rows = raw.split(b"\n", 1)
+        raw = line + b"\n"
+        assert len(rows) == expected_record["frames"] * ROW.size
     frames = json.loads(raw)
     if expected_record is not None:
         assert len(frames) == expected_record["frames"], (seed, "frame count", len(frames))
@@ -97,6 +103,8 @@ def check(seed, empty=False, structured=False, custom=None, played=None, trigger
         legal=([{"choose":j} for j in range(len(cmds))] if state.phase.value=="awaiting_choice" else list(map(encode,cmds)))
         assert legal==frame["legal"],(seed,n,prev,"legal",legal,frame["legal"])
         obs=env.observation()
+        if swb2_vocab is not None:
+            check_row(env, swb2_vocab, obs, rows[n*ROW.size:(n+1)*ROW.size], n)
         assert len(frame["obs"])==len(obs)
         for k,(x,y) in enumerate(zip(obs,frame["obs"])):
             assert x==y,(seed,n,prev,"obs",k,x,y)

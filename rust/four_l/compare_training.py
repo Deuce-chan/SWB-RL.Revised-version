@@ -14,6 +14,8 @@ def inspect(path):
                         hashlib.sha256(value.contiguous().numpy().tobytes()).hexdigest())
     tensor("image", model.image)
     tensor("next", model.next)
+    if hasattr(model, "training_contract_v1"):
+        tensor("training_contract_v1", model.training_contract_v1)
     groups = model.adam.param_groups
     if int(getattr(groups, "param_groups/size")) != 1:
         raise ValueError("unexpected optimizer groups")

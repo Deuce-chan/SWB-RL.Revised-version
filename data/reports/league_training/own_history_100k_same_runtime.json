@@ -117,7 +117,7 @@
         {
           "pid": 55816,
           "name": "pwsh.exe",
-          "command": "C:\\Users\\chenglin\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nE:\\anaconda\\python.exe -m scripts.train_ppo --resume data/checkpoints/ppo_7x7_scaling_20260801/seed_20260903/final.pt --total-agent-steps 1100032 --checkpoint data/checkpoints/league_smoke/own_history_100k_same_runtime.pt --metrics-output data/reports/league_training/own_history_100k_same_runtime.json --device cuda --resume-runtime-overrides --rollout-workers 7 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --opponent-model-cache-size 7 --opponent-model-cache-max-mib 512 --monitor-system"
+          "command": "C:\\Users\\REDACTED\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nE:\\anaconda\\python.exe -m scripts.train_ppo --resume data/checkpoints/ppo_7x7_scaling_20260801/seed_20260903/final.pt --total-agent-steps 1100032 --checkpoint data/checkpoints/league_smoke/own_history_100k_same_runtime.pt --metrics-output data/reports/league_training/own_history_100k_same_runtime.json --device cuda --resume-runtime-overrides --rollout-workers 7 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --opponent-model-cache-size 7 --opponent-model-cache-max-mib 512 --monitor-system"
         }
       ]
     },
@@ -188,7 +188,7 @@
         {
           "pid": 55816,
           "name": "pwsh.exe",
-          "command": "C:\\Users\\chenglin\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nE:\\anaconda\\python.exe -m scripts.train_ppo --resume data/checkpoints/ppo_7x7_scaling_20260801/seed_20260903/final.pt --total-agent-steps 1100032 --checkpoint data/checkpoints/league_smoke/own_history_100k_same_runtime.pt --metrics-output data/reports/league_training/own_history_100k_same_runtime.json --device cuda --resume-runtime-overrides --rollout-workers 7 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --opponent-model-cache-size 7 --opponent-model-cache-max-mib 512 --monitor-system"
+          "command": "C:\\Users\\REDACTED\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nE:\\anaconda\\python.exe -m scripts.train_ppo --resume data/checkpoints/ppo_7x7_scaling_20260801/seed_20260903/final.pt --total-agent-steps 1100032 --checkpoint data/checkpoints/league_smoke/own_history_100k_same_runtime.pt --metrics-output data/reports/league_training/own_history_100k_same_runtime.json --device cuda --resume-runtime-overrides --rollout-workers 7 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --opponent-model-cache-size 7 --opponent-model-cache-max-mib 512 --monitor-system"
         }
       ]
     },

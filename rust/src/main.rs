@@ -62,6 +62,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )?,
         Some("ppo") => swb::ppo::run(&repo, &serde_json::from_reader(std::io::stdin())?)?,
         Some("pfsp") => swb::pfsp::evaluate(&serde_json::from_reader(std::io::stdin())?)?,
+        Some("battle-swb2") => {
+            use std::io::Write;
+            let mut rows = Vec::new();
+            let frames = swb::opening::battle::replay_rows(
+                &repo,
+                serde_json::from_reader(std::io::stdin())?,
+                Some(&mut rows),
+            )?;
+            let mut out = std::io::stdout().lock();
+            writeln!(out, "{frames}")?;
+            out.write_all(&rows)?;
+            return Ok(());
+        }
         Some("battle") => {
             swb::opening::battle::replay(&repo, serde_json::from_reader(std::io::stdin())?)?
         }

@@ -2,7 +2,7 @@
 // Fixed shape prevents co-batched games from changing GEMM dimensions.
 static constexpr int tile=64;
 struct Slot {
-    T advice, rows, keys, masks, u, actions, val;
+    T advice, rows, keys, masks, u, actions, val, keep;
     c10::Event done{c10::DeviceType::CUDA};
     int n=0;
     void init(int width){
@@ -10,6 +10,7 @@ struct Slot {
         advice=torch::empty({tile,1034},pin);
         rows=torch::empty({tile,width},pin);
         keys=torch::empty({tile},pin.dtype(kInt64));
+        keep=torch::empty({tile},pin.dtype(kInt64));
         masks=torch::empty({tile,112},pin.dtype(kUInt8));
         u=torch::empty({tile},pin);
         actions=torch::empty({tile},pin.dtype(kInt64));
@@ -73,18 +74,29 @@ void submit(int slot,int n,const float* rows,const uint8_t* masks,const int64_t*
     T a;
     if(sample||train){
         auto cdf=scores.softmax(1).cumsum(1);
-        auto target=s.u.narrow(0,0,n).to(kCUDA,true)*cdf.select(1,111);
+        auto uniforms_gpu=s.u.narrow(0,0,n).to(kCUDA,true);
+#ifdef SWB_FUSED_SAMPLE
+        TORCH_CHECK(cdf.is_contiguous() && mask.is_contiguous() && cdf.size(1)==112);
+        a=torch::empty({n},keys.options());
+        TORCH_CHECK(swb_sample112(cdf.data_ptr<float>(), uniforms_gpu.data_ptr<float>(),
+            mask.data_ptr<bool>(), a.data_ptr<int64_t>(), n,
+            c10::cuda::getCurrentCUDAStream().stream()) == 0, "SWB sampling kernel failed");
+#else
+        auto target=uniforms_gpu*cdf.select(1,111);
         a=((cdf>target.unsqueeze(1)) & mask).to(kLong).argmax(1);
+#endif
     }else a=scores.argmax(1);
     s.actions.narrow(0,0,n).copy_(a,true);
     if(train){
         auto v=gr[1].narrow(0,0,n).reshape({n});
         s.val.narrow(0,0,n).copy_(v,true);
         auto lp=scores.log_softmax(1).gather(1,a.unsqueeze(1)).flatten();
-        std::vector<int64_t> keep;
-        for(int j=0;j<n;j++)if(seats[j]%2==0)keep.push_back(j);
-        if(!keep.empty()){
-            auto i=torch::from_blob(keep.data(),{int64_t(keep.size())},kInt64).to(kCUDA);
+        // Slot storage stays pinned and is not reused until receive() waits on done.
+        auto keep = s.keep.data_ptr<int64_t>();
+        int count = 0;
+        for(int j=0;j<n;j++)if(seats[j]%2==0)keep[count++]=j;
+        if(count){
+            auto i=s.keep.narrow(0,0,count).to(kCUDA,true);
             history.push_back({x.index_select(0,i),mask.index_select(0,i),h.index_select(0,i),
                 a.index_select(0,i),lp.index_select(0,i),v.index_select(0,i),advice.index_select(0,i)});
         }

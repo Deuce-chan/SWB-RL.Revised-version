@@ -1,5 +1,7 @@
 # Observation v4.1 训练速度瓶颈报告
 
+> 历史报告。旧版诊断脚本已移除，当前验证步骤见[维护指南](engine-checks.md)。
+
 日期：2026-07-31
 
 Checklist：2.3

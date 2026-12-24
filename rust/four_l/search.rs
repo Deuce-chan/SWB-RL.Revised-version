@@ -49,6 +49,15 @@ impl Battle<'_> {
         for u in &g.boards[j] {
             g.fused.remove(&u.entity_id);
         }
+        // Copied hosts can still refer to the rival's private materials. Draw
+        // hypotheses from the same shuffled prior, without touching the live RNG.
+        for items in g.fused.values_mut() {
+            for (slot, (card, material)) in items.iter_mut().enumerate() {
+                if !g.known_materials[i].contains(material) {
+                    *card = recipe[slot % recipe.len()];
+                }
+            }
+        }
         g
     }
     // Key only the information available to the active player.

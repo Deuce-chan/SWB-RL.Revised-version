@@ -8,6 +8,8 @@ from collections.abc import Iterable
 
 RELEASE_ONLY_MODULES = frozenset(
     {
+        # Requires both archived full-pool sampler runs and a trained checkpoint.
+        "test_full_pool_gate",
         "test_ppo_league_baseline",
         "test_ppo_league_evolving",
         "test_ppo_league_generation",
@@ -17,9 +19,6 @@ RELEASE_ONLY_MODULES = frozenset(
         "test_ppo_league_sampler_screen_results",
         "test_ppo_league_seed_matrix",
         "test_ppo_league_uniform_pool",
-        "test_training_speed_stage_2_3",
-        "test_training_speed_stage_2_6",
-        "test_training_speed_stage_2_7",
     }
 )
 
@@ -49,17 +48,27 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run the portable CI suite without multi-gigabyte research assets."
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--release-only", action="store_true",
+                      help="check frozen reports and checkpoints separately")
+    mode.add_argument(
         "--without-release",
         action="store_true",
         help="omit tests whose frozen checkpoints are installed by the research release",
     )
     arguments = parser.parse_args(argv)
     suite, omitted = build_suite(without_release=arguments.without_release)
+    if arguments.release_only:
+        suite = unittest.TestSuite(
+            case for case in iter_cases(suite)
+            if case.__class__.__module__.rsplit(".", 1)[-1] in RELEASE_ONLY_MODULES
+        )
+        if not suite.countTestCases():
+            raise RuntimeError("No release tests discovered")
     if omitted:
         print(
             f"Omitting {omitted} release-only tests; "
-            "run scripts.bootstrap --release latest for the complete suite."
+            "use --release-only with the archived training and audit assets."
         )
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if result.wasSuccessful() else 1

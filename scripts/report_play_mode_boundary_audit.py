@@ -671,6 +671,13 @@ def build_report(
             "resolution_source_sha256": _sha256_file(
                 root / "swb/engine/resolution.py"
             ),
+            "component_sha256": {
+                path.relative_to(root).as_posix(): _sha256_file(path)
+                for pattern in ("environment_*.py", "state.py", "resolution_*.py",
+                                "card_rules.py", "rule_*.py",
+                                "rule_contract.json", "rule_effects/*.py")
+                for path in sorted((root / "swb/engine").glob(pattern))
+            },
             "environment_source_sha256": _sha256_file(
                 root / "swb/engine/environment.py"
             ),
@@ -859,7 +866,7 @@ def main() -> int:
     markdown = (root / args.markdown).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     markdown.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(render_json(report), encoding="utf-8")
+    output.write_text(render_json(report), encoding="utf-8", newline="\n")
     markdown.write_text(render_markdown(report), encoding="utf-8")
     print(render_json(report["summary"]), end="")
     return 0 if report["summary"]["passed"] else 1

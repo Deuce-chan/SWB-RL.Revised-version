@@ -1,6 +1,6 @@
 # Imported Deck Registry
 
-`scripts.import_deck_qr` writes deterministic JSON manifests here after
+The Rust `import_deck_qr` CLI writes deterministic JSON manifests here after
 decoding an official Shadowverse: Worlds Beyond deck QR image.
 
 Every manifest preserves the official deck hash and ordered 40-card list,

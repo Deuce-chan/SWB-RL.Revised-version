@@ -12,6 +12,59 @@ const GLOBAL_SCALES: [f64; 24] = [
     10., 10., 10., 10.,
 ];
 
+/// One-based vocabulary shared by the learner and replay diagnostics.
+pub fn vocabulary(repo: &Repository) -> Result<std::collections::BTreeMap<i64, u16>, String> {
+    let mut vocab = std::collections::BTreeMap::new();
+    for id in repo.card_ids() {
+        vocab.insert(id, 0u16);
+    }
+    for (index, token) in vocab.values_mut().enumerate() {
+        *token = u16::try_from(index + 1).map_err(|_| "SWB2 vocabulary too large")?;
+    }
+    Ok(vocab)
+}
+
+pub const SWB2_BYTES: usize = 4 + ACTION_SIZE + 4 * (OBS_SIZE + 99);
+
+impl Battle<'_> {
+    /// Append the exact wire row used by the V1 learner.
+    pub(super) fn write_swb2(
+        &self,
+        buf: &mut Vec<u8>,
+        obs: &[f64],
+        vocab: &std::collections::BTreeMap<i64, u16>,
+        status: u8,
+        actions: &mut Vec<(usize, Action)>,
+    ) -> Result<(), String> {
+        actions.clear();
+        let start = buf.len();
+        if status != 0 {
+            buf.resize(start + SWB2_BYTES, 0);
+            buf[start + 1] = status;
+            return Ok(());
+        }
+        let seat = self.active();
+        if obs.len() != OBS_SIZE {
+            return Err("V1 shape mismatch".into());
+        }
+        buf.extend([seat as u8, 0, 0, 0]);
+        let mask = self
+            .collect_slots(true, |id, a| actions.push((id, a)))?
+            .bytes();
+        buf.extend(mask);
+        // Fixed bounds and independent casts allow LLVM to vectorize the conversion.
+        let mut values = [[0u8; 4]; OBS_SIZE];
+        for (out, x) in values.iter_mut().zip(obs) {
+            *out = (*x as f32).to_le_bytes();
+        }
+        buf.extend_from_slice(values.as_flattened());
+        for token in self.v1_identity(vocab) {
+            buf.extend_from_slice(&token.to_le_bytes());
+        }
+        Ok(())
+    }
+}
+
 /// Four independent matches per tile. The CPU worker owns the scratch space.
 pub struct ObservationTile {
     rows: [Vec<f64>; 4],
@@ -149,9 +202,20 @@ impl Battle<'_> {
         }
     }
     fn slots(&self, swb2: bool) -> Result<slots::Slots, String> {
+        self.collect_slots(swb2, |_, _| {})
+    }
+    fn collect_slots(
+        &self,
+        swb2: bool,
+        mut record: impl FnMut(usize, Action),
+    ) -> Result<slots::Slots, String> {
         let mut bits = slots::Slots::default();
         let mut valid = true;
-        self.visit_legal(|a| valid &= bits.insert(self.encode_slot(a, swb2)));
+        self.visit_legal(|a| {
+            let id = self.encode_slot(a, swb2);
+            valid &= bits.insert(id);
+            record(id, a);
+        });
         if !valid {
             return Err("action mask collision".into());
         }
@@ -411,6 +475,9 @@ pub struct Environment<'a> {
     version: u64,
     limit_turns: Option<u32>,
     limit_steps: Option<usize>,
+    // Reuse exactly the legal commands that were sent to the current V1 learner.
+    // Snapshots never contain this derived data.
+    prepared: Vec<(usize, Action)>,
 }
 #[derive(Clone)]
 pub struct Snapshot<'a> {
@@ -429,6 +496,7 @@ impl<'a> Environment<'a> {
             version: 0,
             limit_turns: turns,
             limit_steps: steps,
+            prepared: Vec::new(),
         })
     }
     pub fn game(&self) -> &Battle<'a> {
@@ -449,6 +517,7 @@ impl<'a> Environment<'a> {
             return Err("episode truncated".into());
         }
         // PublicLog owns the transition. Do not execute a second battle step.
+        self.prepared.clear();
         log.advance(Arc::make_mut(&mut self.game), id)?;
         self.steps += 1;
         self.version += 1;
@@ -473,12 +542,31 @@ impl<'a> Environment<'a> {
         }
     }
     pub fn restore(&mut self, snapshot: &Snapshot<'a>) {
+        self.prepared.clear();
         self.game = snapshot.game.clone();
         self.steps = snapshot.steps;
         self.version = self.version.max(snapshot.version) + 1;
     }
     pub fn step(&mut self, id: usize) -> Result<f64, String> {
         self.step_encoded(id, false)
+    }
+    pub fn emit_v1(
+        &mut self,
+        buf: &mut Vec<u8>,
+        obs: &[f64],
+        vocab: &std::collections::BTreeMap<i64, u16>,
+    ) -> Result<(), String> {
+        let status = self
+            .game
+            .winner()
+            .map_or_else(|| if self.truncated() { 3 } else { 0 }, |w| 1 + w as u8);
+        let result = self
+            .game
+            .write_swb2(buf, obs, vocab, status, &mut self.prepared);
+        if result.is_err() {
+            self.prepared.clear();
+        }
+        result
     }
     pub fn step_v1(&mut self, id: usize) -> Result<f64, String> {
         self.step_encoded(id, true)
@@ -488,7 +576,22 @@ impl<'a> Environment<'a> {
             return Err("episode truncated".into());
         }
         // Fork only when another environment or a saved checkpoint still owns this state.
-        let reward = Arc::make_mut(&mut self.game).step_encoded(id, swb2)?;
+        let reward = if swb2 && !self.prepared.is_empty() {
+            let action = self
+                .prepared
+                .iter()
+                .find(|(slot, _)| *slot == id)
+                .map(|(_, action)| *action)
+                .ok_or_else(|| format!("Illegal action: {id}"))?;
+            self.prepared.clear();
+            let game = Arc::make_mut(&mut self.game);
+            let p = game.active();
+            game.apply_legal(p, action)?;
+            game.winner().map_or(0., |x| if x == p { 1. } else { -1. })
+        } else {
+            self.prepared.clear();
+            Arc::make_mut(&mut self.game).step_encoded(id, swb2)?
+        };
         self.steps += 1;
         self.version += 1;
         Ok(reward)
@@ -528,4 +631,45 @@ fn simultaneous_fusion_and_mode_have_independent_slots() {
     g.step_encoded(82, true).unwrap();
     assert!(g.fusion_target.is_none());
     assert!(!g.state.players[i].hand.iter().any(|c| c.1 == 800));
+}
+
+#[test]
+fn prepared_commands_are_local_to_a_decision() {
+    let repo = Repository::open("../data/cards.sqlite3").unwrap();
+    let rules = crate::rulebook::RuleBook::load(std::path::Path::new("../data/rules")).unwrap();
+    let game = Battle::with_rules(
+        &repo,
+        17,
+        [3, 3],
+        [vec![10934110; 40], vec![10934110; 40]],
+        true,
+        &rules,
+    )
+    .unwrap();
+    let vocab = vocabulary(&repo).unwrap();
+    let mut env = Environment::new(game, None, None).unwrap();
+    let initial = env.snapshot();
+    let mut plain = env.clone();
+    for _ in 0..8 {
+        let obs = env.game().observation(env.game().active()).unwrap();
+        let mut bytes = Vec::new();
+        env.emit_v1(&mut bytes, &obs, &vocab).unwrap();
+        assert_eq!(bytes.len(), SWB2_BYTES);
+        assert_eq!(bytes[4..116], plain.game().v1_mask().unwrap());
+        assert!(env.step_v1(ACTION_SIZE).is_err());
+        assert_eq!(env.steps(), plain.steps());
+        let action = bytes[4..116].iter().position(|&b| b == 1).unwrap();
+        assert_eq!(env.step_v1(action), plain.step_v1(action));
+        assert!(env.prepared.is_empty());
+        assert_eq!(
+            serde_json::to_value(env.game()).unwrap(),
+            serde_json::to_value(plain.game()).unwrap()
+        );
+    }
+    let obs = env.game().observation(env.game().active()).unwrap();
+    env.emit_v1(&mut Vec::new(), &obs, &vocab).unwrap();
+    env.restore(&initial);
+    assert!(env.prepared.is_empty());
+    assert!(env.step_v1(0).is_err());
+    assert!(env.step_v1(45).is_ok());
 }

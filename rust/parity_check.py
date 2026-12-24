@@ -15,11 +15,14 @@ def initialize(binary_dir, historical_db):
     import verify
     verify.BIN = binary_dir
     import battles
-    global catalogs
+    global catalogs, vocab
     catalogs = {
         historical: (db, {c.card_id: c for c in battles.CardRepository(db).all_cards()})
         for historical, db in [(False, DB), (True, historical_db)]
     }
+
+
+    vocab = {cid: i for i, cid in enumerate(sorted(catalogs[False][1]), 1)}
 
 
 def compare(case):
@@ -31,7 +34,7 @@ def compare(case):
     try:
         frames = battles.check(request["seed"], structured=True,
                                custom=(request["classes"], decks), db=db,
-                               expected_record=record)
+                               expected_record=record, swb2_vocab=vocab)
         return frames, None
     except Exception as error:
         return 0, f"{suite}[{index}] seed={request['seed']} {type(error).__name__}: {str(error)[:600]}"

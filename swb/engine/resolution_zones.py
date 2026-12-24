@@ -473,6 +473,15 @@ class ZoneMixin:
         if isinstance(target, HandCard):
             self._inherit_hand_state(copied, target)
             copied.fused_material_ids = list(target.fused_material_ids)
+            if target.fused_material_ids:
+                # Preserve the immutable records, not new cards or consumed events.
+                # A copy returned to the original owner already has those records.
+                source_owner = next(
+                    p for p in self.players if target.entity_id in p.hand_entity_ids
+                )
+                for material in self._fusion_material_records(source_owner, target.fused_material_ids):
+                    if material.owner != frame.controller:
+                        player._copied_fusion_materials[material.entity_id] = material
         if effect.mode is not None:
             copied.cost_modifiers.append(
                 CostModifier(

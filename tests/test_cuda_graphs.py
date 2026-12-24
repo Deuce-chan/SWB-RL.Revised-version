@@ -2,7 +2,6 @@
 import os
 from pathlib import Path
 import unittest
-from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -25,38 +24,44 @@ class GraphTests(unittest.TestCase):
         )
         trainer = PPOTrainer(snapshot, master_seed=784, config=cfg, device="cuda")
         try:
-            with patch.dict(os.environ, SWB_V41_CUDA_GRAPHS="1"):
-                records, bootstrap, _ = trainer.collect_rollout()
-                graphs = trainer._policy_vector_rollout._graphs
-                self.assertTrue(graphs.entries)
-                self.assertTrue(all(r.action_mask[r.action] for r in records))
-                inputs = [
-                    torch.as_tensor(np.stack([getattr(r, key) for r in records[:2]]), device="cuda")
-                    for key in ("observation", "hidden_before", "card_indices")
-                ]
-                inputs[1] = inputs[1].reshape(2, -1)
-                inputs[2] = inputs[2].long()
-                host = inputs[2].cpu().numpy()
-                trainer.model.eval()
-                with torch.no_grad():
-                    before = graphs.step(*inputs, host)
-                    frozen = [x.clone() for x in before]
-                    graphs.step(inputs[0].flip(0), inputs[1], inputs[2], host)
-                    for x, y in zip(before, frozen):
-                        self.assertTrue(torch.equal(x, y))
-                    bad = host.copy()
-                    bad[0, 0] = -1
-                    with self.assertRaises(ValueError):
-                        graphs.step(*inputs, bad)
-                trainer.model.train()
-                trainer.update(records, bootstrap)
-                trainer.model.eval()
-                with torch.no_grad():
-                    actual = graphs.step(*inputs, host)
-                    reference = trainer.model.forward_step(*inputs)
-                    for x, y in zip(actual, reference):
-                        self.assertTrue(torch.equal(x, y))
-                    self.assertFalse(torch.equal(before[0], actual[0]))
+            # Restoring all of os.environ drops unrelated empty values on Windows.
+            key = "SWB_V41_CUDA_GRAPHS"
+            if key in os.environ:
+                self.addCleanup(os.environ.__setitem__, key, os.environ[key])
+            else:
+                self.addCleanup(os.environ.pop, key, None)
+            os.environ[key] = "1"
+            records, bootstrap, _ = trainer.collect_rollout()
+            graphs = trainer._policy_vector_rollout._graphs
+            self.assertTrue(graphs.entries)
+            self.assertTrue(all(r.action_mask[r.action] for r in records))
+            inputs = [
+                torch.as_tensor(np.stack([getattr(r, key) for r in records[:2]]), device="cuda")
+                for key in ("observation", "hidden_before", "card_indices")
+            ]
+            inputs[1] = inputs[1].reshape(2, -1)
+            inputs[2] = inputs[2].long()
+            host = inputs[2].cpu().numpy()
+            trainer.model.eval()
+            with torch.no_grad():
+                before = graphs.step(*inputs, host)
+                frozen = [x.clone() for x in before]
+                graphs.step(inputs[0].flip(0), inputs[1], inputs[2], host)
+                for x, y in zip(before, frozen):
+                    self.assertTrue(torch.equal(x, y))
+                bad = host.copy()
+                bad[0, 0] = -1
+                with self.assertRaises(ValueError):
+                    graphs.step(*inputs, bad)
+            trainer.model.train()
+            trainer.update(records, bootstrap)
+            trainer.model.eval()
+            with torch.no_grad():
+                actual = graphs.step(*inputs, host)
+                reference = trainer.model.forward_step(*inputs)
+                for x, y in zip(actual, reference):
+                    self.assertTrue(torch.equal(x, y))
+                self.assertFalse(torch.equal(before[0], actual[0]))
         finally:
             trainer.close()
 

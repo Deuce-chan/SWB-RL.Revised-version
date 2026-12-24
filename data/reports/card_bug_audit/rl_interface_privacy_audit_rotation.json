@@ -2,7 +2,11 @@
   "schema_version": 1,
   "report_kind": "swb_rl_interface_privacy_audit",
   "inputs": {
-    "swb/engine/environment.py": "3e140f4112ecd5bc1074d74842edfcde9c8cd178157bd9916d568d34f8f65f55",
+    "swb/engine/environment.py": "16746fd8d37be39a75e8378b8a38c631891ff493ddb1d1a8e0c9f7f90f1c800f",
+    "swb/engine/environment_cache.py": "ddc1b501a8c7d5d8b132935fbca3a1b4f8e28a30fc7b96cce836bbb0eee572d0",
+    "swb/engine/environment_codec.py": "0f074ddcd08b6c28e3a44dae9a3791e16ae425356e682495a4b907dd4592b0a2",
+    "swb/engine/environment_mask.py": "0fdaad1843fe90237beb2612865da96cb2f4200dfd35e1885adf52f82aaeb42c",
+    "swb/engine/environment_observation.py": "7cee1e48cbe0097bc91dcfef2c8e51e9b423fa938d0886ee34e8f24b60be190b",
     "swb/engine/observation_v3.py": "b1b0e53976169a7ccd637fde27a5450d6038bbb13cd2778bdc23830491872ea2",
     "swb/engine/observation_v4.py": "f806dca8af63d6cb2bb439cafb8a8ee8751e41f111fa89ea53db581ccc40c31a",
     "swb/engine/observation_v4_1.py": "a19d8417bf3124be616b4f471b9eb199ff78b8266e08a54bf60240c5053e527e",

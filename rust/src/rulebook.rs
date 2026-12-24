@@ -2,6 +2,7 @@
 use crate::Repository;
 pub(crate) mod board_trigger;
 pub mod compiler;
+mod validation;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -69,6 +70,7 @@ pub struct RuleBook {
 impl RuleBook {
     pub fn load(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
         let mut book = Self::default();
+        let known_cards = validation::sibling_card_ids(path)?;
         let mut crest_listeners = Vec::new();
         let mut paths = fs::read_dir(path)?
             .map(|e| e.map(|v| v.path()))
@@ -82,9 +84,10 @@ impl RuleBook {
             if data.is_array() {
                 data = json!({"rules":data});
             }
+            validation::validate(&data, &file, known_cards.as_ref())?;
             book.files += 1;
             for (section, group) in data.as_object().ok_or("invalid rule file")? {
-                if matches!(section.as_str(), "description" | "_note") {
+                if matches!(section.as_str(), "description" | "_note" | "notes") {
                     continue;
                 }
                 let entries = group
@@ -927,6 +930,12 @@ mod tests {
         write(json!([entry, entry]));
         assert!(RuleBook::load(dir.path()).is_err());
         write(json!({"rules":[entry],"listeners":[{"card_id":10031310}]}));
+        assert!(RuleBook::load(dir.path()).is_err());
+        // A structurally valid but unsupported listener must still exclude the card.
+        write(json!({"rules":[entry],"listeners":[{
+            "card_id":10031310,"event":"amulet_activated","zone":"board",
+            "operations":[{"kind":"draw","target":"own_leader","amount":5}]
+        }]}));
         assert!(
             RuleBook::load(dir.path())
                 .unwrap()

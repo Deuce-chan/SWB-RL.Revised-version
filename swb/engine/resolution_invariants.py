@@ -1374,6 +1374,12 @@ class InvariantMixin:
                     f"Invariant failed: {prefix} next fusion sequence is not ahead"
                 )
             fusion_material_id_set = set(fusion_material_ids)
+            if player._copied_fusion_materials:
+                foreign = {m.entity_id: m for m in state.players[1 - player_index].fusion_materials}
+                for material_id, record in player._copied_fusion_materials.items():
+                    if material_id not in foreign or foreign[material_id] != record:
+                        raise IllegalCommand(f"Invariant failed: {prefix} invalid copied fusion material")
+                    fusion_material_id_set.add(material_id)
             for material_index, material in enumerate(player.fusion_materials):
                 zone = f"{prefix} fusion_materials[{material_index}]"
                 if material.owner != player_index:

@@ -112,6 +112,10 @@ pub struct Battle<'a> {
     reductions: std::collections::BTreeMap<i64, i64>,
     fusion_target: Option<u64>,
     fusion_used: std::collections::BTreeMap<u64, u32>,
+    // A copied host keeps the material entity IDs, but not permission to see them.
+    #[cfg(feature = "four-l")]
+    #[serde(skip)]
+    known_materials: [std::collections::BTreeSet<u64>; 2],
     fused: std::collections::BTreeMap<u64, Vec<(i64, u64)>>,
     opponent_surcharges: [std::collections::BTreeMap<u64, i64>; 2],
     turn_discounts: std::collections::BTreeMap<u64, i64>,
@@ -297,6 +301,8 @@ impl<'a> Battle<'a> {
             reductions: rules.reductions.clone(),
             fusion_target: None,
             fusion_used: Default::default(),
+            #[cfg(feature = "four-l")]
+            known_materials: Default::default(),
             fused: Default::default(),
             opponent_surcharges: Default::default(),
             turn_discounts: Default::default(),
@@ -543,6 +549,8 @@ impl<'a> Battle<'a> {
                         fused_treasure |=
                             self.repo.get(p.hand[index].0).unwrap().tribe_name == "财宝";
                         fused_amulet |= self.repo.get(p.hand[index].0).unwrap().card_type == "护符";
+                        #[cfg(feature = "four-l")]
+                        self.known_materials[i].insert(chosen);
                         self.fused
                             .entry(entity)
                             .or_default()
@@ -1059,6 +1067,13 @@ pub struct Request {
     prior: Option<Value>,
 }
 pub fn replay(repo: &Repository, req: Request) -> Result<Value, String> {
+    replay_rows(repo, req, None)
+}
+
+/// The optional trace is kept outside the frozen JSON and never enters game state.
+pub fn replay_rows(repo: &Repository, req: Request, mut rows: Option<&mut Vec<u8>>) -> Result<Value, String> {
+    let vocab = rows.as_ref().map(|_| rl::vocabulary(repo)).transpose()?;
+    let mut tile = rl::ObservationTile::default();
     let rules = if req.structured {
         crate::rulebook::RuleBook::load(std::path::Path::new("data/rules"))
             .map_err(|e| e.to_string())?
@@ -1071,6 +1086,7 @@ pub fn replay(repo: &Repository, req: Request) -> Result<Value, String> {
         game.queue.trace = Some(vec![]);
     }
     let mut policy = Random::new(req.seed);
+    let mut actions = Vec::new();
     let mut inputs = req.actions.into_iter();
     let mut frames = vec![];
     loop {
@@ -1083,6 +1099,10 @@ pub fn replay(repo: &Repository, req: Request) -> Result<Value, String> {
             }
         });
         let mut frame = json!({"state":game,"legal":legal,"action":action,"mask":game.mask(),"obs":game.observation(game.active())?});
+        if let (Some(out), Some(vocab)) = (rows.as_mut(), vocab.as_ref()) {
+            let obs = tile.active_rows([Some(&game), None, None, None]);
+            game.write_swb2(out, &obs[0], vocab, game.winner().map_or(0, |w| 1 + w as u8), &mut actions)?;
+        }
         if let Some(view) = &req.advice
             && game.state.phase == Phase::Main
         {

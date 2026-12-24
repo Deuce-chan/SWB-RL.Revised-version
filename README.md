@@ -2,6 +2,8 @@
 
 # SWB RL
 
+[Rust native tests and CLI usage (日本語)](rust/NATIVE_CHECKS.ja.md)
+
 > **Unofficial open-source research project.** The project-authored engine,
 > training code, tests, UI, and documentation are available under the MIT
 > License. Shadowverse: Worlds Beyond game content is not covered by that
@@ -25,6 +27,8 @@ This is an unofficial continuation of [jacklee12312/SWB-RL](https://github.com/j
 **Rust performance benchmarks** · [日本語版](docs/rust-benchmarks.ja.md) · [English](docs/rust-benchmarks.md)
 
 **Rust setup and usage** · [日本語版](docs/rust-setup.ja.md) · [English](docs/rust-setup.md)
+
+**Rule validation, replay checks and training** · [日本語版](docs/engine-checks.ja.md) · [English](docs/engine-checks.md)
 
 ## Current Scope
 
@@ -473,7 +477,7 @@ rules core:
   retain seeded shuffle, mulligan, random first player, and all ordinary match
   randomness. Source hashes and immutable deck SHA-256 values are stored in
   training reports and checkpoints. Official deck QR images can
-  also be decoded locally with `scripts.import_deck_qr`. International
+  also be decoded locally with the Rust `import_deck_qr` CLI. International
   `shadowverse-wb.com` URLs and NetEase's nested `163.com` wrapper share the
   same four-character card-token codec, so no official-server request is
   required once the image is available. Imports are saved under `data/decks/`
@@ -506,8 +510,8 @@ machine; the four-worker report records 369.22 rollout steps/s.
 Install the optional training stack and run the reproducible entry points with:
 
 ```powershell
-python -m pip install -e ".[rl,train,qr]"
-python -m scripts.import_deck_qr path/to/deck-qr.png --name my_deck --display-name "My Deck" --require-trainable
+python -m pip install -e ".[rl,train]"
+cargo run --locked --release --manifest-path rust/Cargo.toml --bin import_deck_qr -- path/to/deck-qr.png --name my_deck --display-name "My Deck" --require-trainable
 python -m scripts.vector_rollout --workers 4 --episodes 16
 python -m scripts.audit_rl_distribution --episodes 98 --workers 2
 python -m scripts.train_ppo --total-agent-steps 10000

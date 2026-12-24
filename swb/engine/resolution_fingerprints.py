@@ -251,6 +251,8 @@ class FingerprintMixin:
                 for card in player.hand
             ),
             "hand_entity_ids": tuple(player.hand_entity_ids),
+            **({"copied_fusion_ids": tuple(sorted(player._copied_fusion_materials))}
+               if player._copied_fusion_materials else {}),
             "fusion_materials": tuple(
                 self._fusion_material_fingerprint(material)
                 for material in player.fusion_materials

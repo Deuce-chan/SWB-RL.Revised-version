@@ -3,6 +3,18 @@ mod native_layout {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/four_l/native/map.rs"));
 }
 impl Battle<'_> {
+    fn visible_materials(&self, seat: usize, entity: u64, out: &mut [f32],
+                         vocab: &std::collections::HashMap<i64, u32>) {
+        if let Some(items) = self.fused.get(&entity) {
+            // The row is zeroed before encoding. Preserve the slots of hidden cards.
+            for (dst, (card, material)) in out.iter_mut().zip(items) {
+                if self.known_materials[seat].contains(material) {
+                    *dst = vocab.get(card).copied().unwrap_or_default() as f32;
+                }
+            }
+        }
+    }
+
     pub fn extended(
         &self,
         vocab: &std::collections::HashMap<i64, u32>,
@@ -68,10 +80,9 @@ impl Battle<'_> {
                         ][c],
                     );
                 }
-                if k == i && let Some(items) = self.fused.get(&u.entity_id) {
-                    for (z, (id, _)) in items.iter().take(9).enumerate() {
-                        row[C + 216 + 9 * pos + z] = ix(id) as f32;
-                    }
+                if k == i {
+                    let start = C + 216 + 9 * pos;
+                    self.visible_materials(i, u.entity_id, &mut row[start..start + 9], vocab);
                 }
             }
             if !self.mulligan_pending() {
@@ -134,11 +145,8 @@ impl Battle<'_> {
                             .is_some_and(|l| l.iter().any(|x| x == word)),
                 );
             }
-            if let Some(items) = self.fused.get(&e) {
-                for (z, (id, _)) in items.iter().take(9).enumerate() {
-                    row[C + 135 + 9 * j + z] = ix(id) as f32;
-                }
-            }
+            let start = C + 135 + 9 * j;
+            self.visible_materials(i, e, &mut row[start..start + 9], vocab);
         }
         let mut deck: Vec<_> = p
             .deck

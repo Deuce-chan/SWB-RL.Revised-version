@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use swb::{
     Repository,
-    opening::battle::rl::{ACTION_SIZE, Environment, OBS_SIZE},
+    opening::battle::rl::{ACTION_SIZE, Environment, SWB2_BYTES as BYTES},
     ppo::Pool,
 };
 
@@ -30,7 +30,6 @@ struct Args {
 }
 const IDLE: u8 = 254;
 const RESET: u8 = 255;
-const BYTES: usize = 4 + ACTION_SIZE + 4 * (OBS_SIZE + 99);
 struct Lane<'a> {
     env: Environment<'a>,
     seed: u64,
@@ -61,38 +60,6 @@ impl<'a> Lane<'a> {
         }
         Ok(())
     }
-    fn emit(
-        &self,
-        buf: &mut Vec<u8>,
-        obs: &[f64],
-        vocab: &std::collections::BTreeMap<i64, u16>,
-    ) -> Result<(), String> {
-        let game = self.env.game();
-        let status = self.status();
-        let start = buf.len();
-        if status != 0 {
-            buf.resize(start + BYTES, 0);
-            buf[start + 1] = status;
-            return Ok(());
-        }
-        let seat = game.active();
-        if obs.len() != OBS_SIZE {
-            return Err("V1 shape mismatch".into());
-        }
-        buf.extend([seat as u8, 0, 0, 0]);
-        let mask = game.v1_mask()?;
-        buf.extend(mask);
-        // Fixed bounds and independent casts allow LLVM to vectorize the conversion.
-        let mut values = [[0u8; 4]; OBS_SIZE];
-        for (out, x) in values.iter_mut().zip(obs) {
-            *out = (*x as f32).to_le_bytes();
-        }
-        buf.extend_from_slice(values.as_flattened());
-        for token in game.v1_identity(vocab) {
-            buf.extend_from_slice(&token.to_le_bytes());
-        }
-        Ok(())
-    }
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
@@ -103,13 +70,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .checked_add(args.games as u64 - 1)
         .ok_or("seed overflow")?;
     let repo = Repository::open("data/cards.sqlite3")?;
-    let mut vocab = std::collections::BTreeMap::new();
-    for id in repo.card_ids() {
-        vocab.insert(id, 0u16);
-    }
-    for (index, token) in vocab.values_mut().enumerate() {
-        *token = u16::try_from(index + 1)?;
-    }
+    let vocab = swb::opening::battle::rl::vocabulary(&repo)?;
     let vocab = &vocab;
     let decks = args
         .decks
@@ -149,15 +110,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let mut tile = swb::opening::battle::rl::ObservationTile::default();
                     loop {
                         bytes.clear();
-                        for group in lanes.chunks(4) {
+                        for group in lanes.chunks_mut(4) {
                             let games = std::array::from_fn(|i| {
                                 group
                                     .get(i)
                                     .filter(|l| l.status() == 0)
                                     .map(|l| l.env.game())
                             });
-                            for (lane, obs) in group.iter().zip(tile.active_rows(games)) {
-                                lane.emit(&mut bytes, obs, vocab)?;
+                            let rows = tile.active_rows(games);
+                            for (lane, obs) in group.iter_mut().zip(rows) {
+                                lane.env.emit_v1(&mut bytes, obs, vocab)?;
                             }
                         }
                         if output.send(Ok((bytes, actions))).is_err() {
@@ -180,17 +142,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut input = std::io::stdin().lock();
         let mut output = std::io::stdout().lock();
         let mut commands = vec![0; games];
-        let mut frame = Vec::with_capacity(games * BYTES);
         let mut buffers = Vec::with_capacity(workers);
         output.write_all(b"SWB2")?;
         loop {
-            frame.clear();
+            // Send shards in seat order while later workers finish. Each buffer
+            // already holds complete SWB2 rows and is returned after the reply.
             for (_, _, recv) in &shards {
                 let (data, actions) = recv.recv()??;
-                frame.extend_from_slice(&data);
+                output.write_all(&data)?;
                 buffers.push((data, actions));
             }
-            output.write_all(&frame)?;
             output.flush()?;
             if input.read(&mut commands[..1])? == 0 {
                 return Ok(());

@@ -24,6 +24,9 @@ qr = [
     "zxing-cpp>=3,<4",
 ]
 
+[tool.setuptools.package-data]
+"swb.engine" = ["rule_contract.json"]
+
 [tool.setuptools.packages.find]
 include = ["swb*"]
 exclude = ["data*", "docs*", "releases*", "scripts*", "simulator-ui*", "tests*"]

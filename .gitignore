@@ -41,3 +41,15 @@ _query*.txt
 _query*.py
 _tmp*.txt
 _tmp*.py
+
+# Local development, private match data and training results
+/.venv-cuda/
+/match-notes/
+/note-run/
+/packs/
+/outputs/
+.env
+.env.*
+!.env.example
+/data/reports/card_bug_audit/full_pool_sampling_10000.json
+/data/reports/card_bug_audit/full_pool_sampling_10000_failed_20260730.json

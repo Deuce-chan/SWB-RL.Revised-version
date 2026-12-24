@@ -2297,7 +2297,10 @@ class GameEngine(FingerprintMixin, InvariantMixin, EffectMixin, AbilityMixin, Zo
         player: PlayerState,
         material_ids: tuple[int, ...] | list[int],
     ) -> tuple[FusionMaterial, ...]:
+        if not material_ids:
+            return ()
         by_id = {record.entity_id: record for record in player.fusion_materials}
+        by_id.update(player._copied_fusion_materials)
         try:
             return tuple(by_id[material_id] for material_id in material_ids)
         except KeyError as exc:

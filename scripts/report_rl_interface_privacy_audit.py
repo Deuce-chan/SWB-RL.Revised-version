@@ -42,6 +42,10 @@ DEFAULT_MARKDOWN = Path(
 
 SOURCE_INPUTS = (
     Path("swb/engine/environment.py"),
+    Path("swb/engine/environment_cache.py"),
+    Path("swb/engine/environment_codec.py"),
+    Path("swb/engine/environment_mask.py"),
+    Path("swb/engine/environment_observation.py"),
     Path("swb/engine/observation_v3.py"),
     Path("swb/engine/observation_v4.py"),
     Path("swb/engine/observation_v4_1.py"),

@@ -1,5 +1,6 @@
 """Identity and crash-safe persistence for Rust V1 CUDA runs."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -7,10 +8,29 @@ import tempfile
 import torch
 import v1_env
 
-FORMAT = "swb-rust-v1-cuda-2"
+FORMAT = "swb-rust-v1-cuda-3"
+LEGACY = "swb-rust-v1-cuda-2"
 
 
-def source_hash(decks):
+def training_contract() -> dict[str, str | int]:
+    """Bump semantic revisions for changes that keep tensor shapes intact."""
+    schema = v1_env.ROOT / "swb/engine/rule_contract.json"
+    canonical = json.dumps(json.loads(schema.read_bytes()), sort_keys=True, separators=(",", ":"))
+    return {
+        "schema": hashlib.sha256(canonical.encode()).hexdigest(),
+        "model": "swb2-embedding-4096x16-tanh-1",
+        "observation": "swb2-fp32-1",
+        "base": v1_env.BASE,
+        "card_slots": v1_env.CARD_SLOTS,
+        "option_features": v1_env.OPTION_FEATURES,
+        "observation_width": v1_env.OBS,
+        "action": "swb2-mask-1",
+        "actions": v1_env.ACTIONS,
+        "optimizer": "ppo-seat-gae-adam-1",
+    }
+
+
+def source_hash(decks: Path | None) -> str:
     root = v1_env.ROOT
     rust = root / "rust"
     digest = hashlib.sha256()
@@ -29,22 +49,43 @@ def source_hash(decks):
     return digest.hexdigest()
 
 
-def read_checkpoint(path, config, *, evaluation=False):
+def read_checkpoint(path, config, *, evaluation=False, import_legacy=False):
     state = torch.load(path, map_location="cpu", weights_only=True)
-    if state.get("format") != FORMAT:
-        raise ValueError("incompatible checkpoint: expected V1 CUDA v2 (SWB2)")
-    saved = state["config"]
+    if not isinstance(state, dict) or state.get("format") not in (FORMAT, LEGACY):
+        raise ValueError("incompatible checkpoint: expected V1 CUDA v3 (SWB2)")
+    if state["format"] == LEGACY:
+        if not evaluation and not import_legacy:
+            raise ValueError("incompatible checkpoint: V1 CUDA v2 training requires --import-legacy")
+    else:
+        if import_legacy:
+            raise ValueError("incompatible checkpoint: --import-legacy requires V1 CUDA v2")
+        expected = training_contract()
+        actual = state.get("contract")
+        if not isinstance(actual, dict):
+            raise ValueError("incompatible checkpoint: missing contract")
+        changed = sorted(k for k in actual.keys() | expected.keys()
+                         if k not in actual or k not in expected or actual[k] != expected[k])
+        if changed:
+            raise ValueError("incompatible checkpoint contract: " + ", ".join(changed))
+    saved = state.get("config")
+    if not isinstance(saved, dict) or not {"source", "hidden"} <= saved.keys() & config.keys():
+        raise ValueError("incompatible checkpoint: missing source or hidden")
+    if not evaluation:
+        rounds, updates = state.get("rounds"), state.get("updates")
+        if (type(rounds) is not int or type(updates) is not int
+                or not 0 <= updates <= rounds or not isinstance(state.get("optimizer"), dict)):
+            raise ValueError("incompatible checkpoint: optimizer or update counters")
     keys = ("source", "hidden") if evaluation else config.keys() | saved.keys()
-    mismatch = sorted(k for k in keys if saved.get(k) != config.get(k))
+    mismatch = sorted(k for k in keys if k not in saved or k not in config or saved[k] != config[k])
     if mismatch:
         raise ValueError("incompatible checkpoint: " + ", ".join(mismatch))
     return state
 
 
-def write_checkpoint(path, model, optimizer, config, rounds, updates):
+def write_checkpoint(path, model, optimizer, config, rounds, updates, *, contract):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = dict(format=FORMAT, config=config, model=model.state_dict(),
+    payload = dict(format=FORMAT, contract=contract, config=config, model=model.state_dict(),
                    optimizer=optimizer.state_dict(), rounds=rounds, updates=updates)
     tmp = tempfile.NamedTemporaryFile(dir=path.parent, suffix=".partial", delete=False)
     try:

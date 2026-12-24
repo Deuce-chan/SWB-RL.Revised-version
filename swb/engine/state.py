@@ -1209,6 +1209,9 @@ class PlayerState:
     _next_emblem_sequence: int = 1
     _next_faith_sequence: int = 1
     _next_fusion_sequence: int = 1
+    # Borrowed records are engine-only. They never enter our own fusion history
+    # or the visible material vocabulary used by observations.
+    _copied_fusion_materials: dict[int, FusionMaterial] = field(default_factory=dict, repr=False)
 
     def add_shadows(self, amount: int) -> None:
         if amount < 0:

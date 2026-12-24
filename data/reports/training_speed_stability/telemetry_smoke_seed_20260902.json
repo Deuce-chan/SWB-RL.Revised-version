@@ -109,7 +109,7 @@
         {
           "pid": 10928,
           "name": "pwsh.exe",
-          "command": "C:\\Users\\chenglin\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\n& 'E:\\anaconda\\python.exe' -m scripts.profile_ppo_training --checkpoint data/checkpoints/ppo_7x7_scaling_20260801/seed_20260902/final_3m.pt --additional-agent-steps 4096 --exclude-warmup-updates 0 --device cuda --rollout-workers 6 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --monitor-system --monitor-interval-seconds 0.5 --output data/reports/training_speed_stability/telemetry_smoke_seed_20260902.json"
+          "command": "C:\\Users\\REDACTED\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\n& 'E:\\anaconda\\python.exe' -m scripts.profile_ppo_training --checkpoint data/checkpoints/ppo_7x7_scaling_20260801/seed_20260902/final_3m.pt --additional-agent-steps 4096 --exclude-warmup-updates 0 --device cuda --rollout-workers 6 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --monitor-system --monitor-interval-seconds 0.5 --output data/reports/training_speed_stability/telemetry_smoke_seed_20260902.json"
         },
         {
           "pid": 16244,
@@ -180,7 +180,7 @@
         {
           "pid": 10928,
           "name": "pwsh.exe",
-          "command": "C:\\Users\\chenglin\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\n& 'E:\\anaconda\\python.exe' -m scripts.profile_ppo_training --checkpoint data/checkpoints/ppo_7x7_scaling_20260801/seed_20260902/final_3m.pt --additional-agent-steps 4096 --exclude-warmup-updates 0 --device cuda --rollout-workers 6 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --monitor-system --monitor-interval-seconds 0.5 --output data/reports/training_speed_stability/telemetry_smoke_seed_20260902.json"
+          "command": "C:\\Users\\REDACTED\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\n& 'E:\\anaconda\\python.exe' -m scripts.profile_ppo_training --checkpoint data/checkpoints/ppo_7x7_scaling_20260801/seed_20260902/final_3m.pt --additional-agent-steps 4096 --exclude-warmup-updates 0 --device cuda --rollout-workers 6 --rollout-worker-threads 2 --central-inference-batch-wait-ms 1.0 --monitor-system --monitor-interval-seconds 0.5 --output data/reports/training_speed_stability/telemetry_smoke_seed_20260902.json"
         },
         {
           "pid": 16244,

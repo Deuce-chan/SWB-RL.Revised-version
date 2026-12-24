@@ -5506,6 +5506,52 @@ mod tests {
         assert_eq!(changes,g.deck_changes[1-i]);
         assert_eq!(g.state.players[1-i].deck.len(),2);
     }
+    #[cfg(feature = "four-l")]
+    #[test]
+    fn copied_fusion_privacy_for_hand_board_and_search() {
+        let repo = Repository::open("../data/cards.sqlite3").unwrap();
+        let mut g = structured(&repo);
+        let owner = g.active();
+        let me = 1 - owner;
+        let vocab = std::collections::HashMap::from([(10702110, 17), (10002210, 18), (10934110, 19)]);
+        let deck = [10934110; 40];
+        let mut row = vec![0.; 17047];
+        const HAND: usize = 15757 + 135;
+        const BOARD: usize = 15757 + 216;
+        let fuse = |game: &mut Battle<'_>, seat, host| {
+            for a in [Action::BeginFusion(host), Action::Choose(0), Action::Choose(0)] {
+                game.apply(seat, a).unwrap();
+            }
+        };
+        g.state.players[owner].hand = vec![(10934110, 800), (10702110, 801)];
+        fuse(&mut g, owner, 800);
+        g.extended(&vocab, &deck, &mut row);
+        assert_eq!(row[HAND], 17.);
+        g.apply(owner, Action::EndTurn).unwrap();
+        g.state.players[me].hand.clear();
+        let op = Op::parse(&serde_json::json!({
+            "kind":"copy_to_hand","target":"random_enemy_hand","amount":1,"mode":"subtract"
+        })).unwrap();
+        g.perform(me, &op, &[800]);
+        let fresh = g.state.players[me].hand[0].1;
+        assert_eq!(g.fused[&fresh], g.fused[&800]);
+        g.extended(&vocab, &deck, &mut row);
+        assert_eq!(row[HAND], 0., "opponent material exposed in hand");
+        let mut other = g.clone();
+        other.fused.get_mut(&fresh).unwrap()[0].0 = 10002210;
+        assert_eq!(g.scenario(&deck, 8).fused, other.scenario(&deck, 8).fused);
+        g.state.players[me].hand.push((10002210, 802));
+        g.state.players[me].mana = 10;
+        fuse(&mut g, me, fresh);
+        g.extended(&vocab, &deck, &mut row);
+        assert_eq!(&row[HAND..HAND + 2], &[0., 18.]);
+        g.apply(me, Action::PlayCard(0)).unwrap();
+        let pos = g.boards[me].iter().position(|u| u.card_id == 10934110).unwrap();
+        let start = BOARD + 9 * pos;
+        g.extended(&vocab, &deck, &mut row);
+        assert_eq!(&row[start..start + 2], &[0., 18.]);
+        assert_eq!(g.fused[&800], [(10702110, 801)]);
+    }
     #[test]
     fn enemy_hand_copy_stacks_discount_and_keeps_effects() {
         let repo=Repository::open("../data/cards.sqlite3").unwrap();

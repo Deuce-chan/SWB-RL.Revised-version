@@ -1,5 +1,9 @@
 # SWB Engine Roadmap
 
+## Cross-engine checks and training compatibility
+
+The [maintenance guide](engine-checks.md) covers the shared JSON contract, the portable and release-only test suites, independent verification of the 403 SWB2 features and 112 actions, and checkpoint compatibility. The seed 533 regression verifies that an already fused card can be copied and fused again without exposing the opponent's material identities. Archived league and full-pool evidence still needs separate validation with the original assets. The optional Four L CUDA sampler requires a matching toolkit and a separate benchmark on the target GPU.
+
 ## Native Rust checks
 
 The [cross-engine replay check](../rust/NATIVE_CHECKS.ja.md) runs the production Python engine on the same 920 inputs as the native checker. The current reference includes 392 ordinary seeds and 92,863 frames in total. Run `python rust/parity_check.py --workers 8` after building the native release. The checker verifies the native response digest before comparing state, actions, observations and rewards. It never replaces Python rules during a replay.

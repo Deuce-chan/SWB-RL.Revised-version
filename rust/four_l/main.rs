@@ -1,3 +1,4 @@
+mod checkpoint;
 use rayon::prelude::*;
 use serde_json::json;
 use std::{
@@ -33,8 +34,8 @@ unsafe extern "C" {
     );
     fn receive41(r: *mut c_void, slot: i32, a: *mut i64);
     fn replays41(r: *mut c_void) -> i64;
-    fn save41(r: *mut c_void, path: *const i8, next: i64);
-    fn restore41(r: *mut c_void, path: *const i8) -> i64;
+    fn save_checked41(r: *mut c_void, path: *const i8, next: i64, contract: *const u8);
+    fn restore_checked41(r: *mut c_void, path: *const i8, contract: *const u8, legacy: i32) -> i64;
     fn update41(r: *mut c_void, n: i32, w: *const i32, d: *mut f64) -> i32;
     fn sync41();
     fn python41() -> i32;
@@ -105,7 +106,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if text != IMAGE_HASH {
         return Err("Wrong GPU library for compiled Four L".into());
     }
+    let legacy = args.get(5).is_some_and(|v| v == "--import-legacy");
+    if args.len() > 6 || (args.len() == 6 && !legacy) || (legacy && args[3] != "extended-learn") {
+        return Err("Usage: output games mode [checkpoint [--import-legacy]]".into());
+    }
     fs::create_dir_all(&dir)?;
+    if legacy
+        && (dir.canonicalize()?
+            == std::path::Path::new(&args[4])
+                .canonicalize()?
+                .parent()
+                .ok_or("Invalid resume path")?
+            || fs::read_dir(&dir)?
+                .any(|file| !file.is_ok_and(|entry| entry.file_name() == "run.log")))
+    {
+        return Err("Legacy import requires a new output directory".into());
+    }
+    let contract = if args[3] == "extended-learn" {
+        checkpoint::identity(std::path::Path::new("."), width, reply_limit)?
+    } else {
+        [0; 32]
+    };
     let repo = Repository::open("data/cards.sqlite3")?;
     let rules = RuleBook::load(std::path::Path::new("data/rules"))?;
     let progs = Arc::new(rules.compile(&repo));
@@ -145,7 +166,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             unsafe { reset41(r, batch as i32, i32::from(train)) };
             if let Some(path) = args.get(4) {
                 let path = CString::new(path.as_str())?;
-                let next = unsafe { restore41(r, path.as_ptr()) };
+                let next = unsafe {
+                    restore_checked41(r, path.as_ptr(), contract.as_ptr(), i32::from(legacy))
+                };
                 if train {
                     start = usize::try_from(next)?;
                 }
@@ -402,14 +425,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if dest.exists() {
                     return Err("Checkpoint already exists".into());
                 }
-                let tmp = dest.with_extension("partial");
+                let tmp = dest.with_extension(format!("{}.partial", std::process::id()));
+                if tmp.exists() {
+                    return Err("Checkpoint partial already exists".into());
+                }
                 let file = CString::new(tmp.to_str().ok_or("path")?)?;
-                unsafe { save41(r, file.as_ptr(), (start + batch) as i64) };
-                fs::rename(tmp, dest)?;
+                unsafe {
+                    save_checked41(r, file.as_ptr(), (start + batch) as i64, contract.as_ptr())
+                };
+                // Do not replace a concurrently published result.
+                fs::hard_link(&tmp, dest)?;
+                fs::remove_file(tmp)?;
             }
             let mode = if train { "train" } else { "eval" };
             let data = json!({"start":start,"train":train,"wins":wins,"moves":moves,"steps":steps,"roll":roll,"total":total,"delta":delta,"first":first,"history":history,
-                "deterministic_version":1,"cpu_workers":pool.current_num_threads(),"reply_limit":reply_limit});
+                "deterministic_version":1,"imported_legacy":legacy,"cpu_workers":pool.current_num_threads(),"reply_limit":reply_limit});
             fs::write(
                 dir.join(format!("rust_{mode}_{start}.json")),
                 serde_json::to_vec(&data)?,
